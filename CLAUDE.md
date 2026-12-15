@@ -1,0 +1,4 @@
+- Run tests with `.venv/bin/python -m pytest`, not a bare `pytest` command.
+- Never commit `core/Everything_else/vault/`; it holds salts, secret vaults and encrypted files.
+- Destructive actions such as deleting files or wiping data must ask for confirmation first.
+- Run the app through `main.py`, since modules depend on the import paths it sets up.
