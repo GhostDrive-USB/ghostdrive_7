@@ -115,6 +115,14 @@ jobs:
           pip wheel --no-deps --no-binary=llama-cpp-python \
             "llama-cpp-python==${{ steps.llama.outputs.version }}" -w wheels
 
+      # The Intel cryptography source build otherwise links to Homebrew OpenSSL,
+      # which can collide with Python's older libssl.3.dylib in the bundle.
+      - name: Install statically linked cryptography (macOS Intel)
+        if: matrix.target == 'macOS-Intel'
+        run: |
+          OPENSSL_DIR="$(brew --prefix openssl@3)" OPENSSL_STATIC=1 \
+            python -m pip install --no-cache-dir --no-binary=cryptography --no-deps --force-reinstall cryptography
+
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -129,6 +137,16 @@ jobs:
 
       - name: Check native libraries load
         run: python -c "import llama_cpp, torch, whisper, PySide6.QtWidgets; print('llama_cpp', llama_cpp.__version__, '| torch', torch.__version__)"
+
+      - name: Check cryptography OpenSSL linkage (macOS Intel)
+        if: matrix.target == 'macOS-Intel'
+        run: |
+          extension=$(python -c "import cryptography.hazmat.bindings._rust as rust; print(rust.__file__)")
+          otool -L "$extension"
+          if otool -L "$extension" | grep -E '/lib(ssl|crypto)(\.[^/]*)?\.dylib'; then
+            echo "::error::cryptography must not dynamically link OpenSSL"
+            exit 1
+          fi
 
       - name: Run unit tests
         run: python -m pytest -q
