@@ -89,4 +89,4 @@ def test_csv_export_import_roundtrip(fernet, tmp_path):
 
 def test_csv_import_missing_file(fernet, tmp_path):
     ok, msg = inv.import_inventory_from_csv("bob", fernet, {}, "pantry", path=str(tmp_path / "x.csv"))
-    assert not ok and "No export file" in msg
+    assert not ok and "CSV file not found" in msg

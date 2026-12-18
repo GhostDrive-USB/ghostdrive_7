@@ -112,14 +112,53 @@ uv pip install --python .venv/bin/python pytest   # or: pip install pytest
 
 The suite covers the parts that don't need a GUI or models: key derivation, the vault, file encryption, identities and shared secrets, the inventory and manifest stores, paths, and chat-protocol parsing. Every test runs in a temporary directory, never touches real vault data, and stubs out the real system commands.
 
-GitHub Actions runs the suite on Linux, macOS and Windows for every pull request and every push to `main` (`.github/workflows/tests.yml`). CI installs only what the tests import, not the full `requirements.txt`.
+The build workflow (see [Building](#building)) runs the full suite on every push. `.github/workflows/tests.yml` is a lighter test-only workflow that installs only what the tests import; it can be run manually.
 
 ## Building
 
-`.github/workflows/build.yml` builds standalone apps for Windows, macOS and Linux with PyInstaller (`GhostDrive.spec`, `GhostDriveAgents.spec`) whenever a `v*` tag is pushed, or when the workflow is run manually.
+`.github/workflows/build.yml` runs on **every push** to any branch, and on `v*` tags. For each target (Windows x64, macOS Apple Silicon, macOS Intel, Linux x64 and Linux ARM64) it:
+
+1. Installs dependencies and runs the test suite and `main.py --self-test` from source.
+2. Builds both executables with PyInstaller (`GhostDrive.spec`, `GhostDriveAgents.spec`).
+3. Assembles a ready-to-run package with `packaging/package.py`.
+4. Extracts that package into a new folder and runs both executables with `--self-test` in a stripped environment: no Python on `PATH`, no virtualenv, a throwaway home folder. A package that depends on anything outside itself fails here.
+5. On Windows, also builds `GhostDrive-Setup.exe` with Inno Setup, installs it silently, and runs the same test on the installed copy.
+
+Each run's packages are attached to the workflow run as artifacts for 14 days. Pushing a `v*` tag also publishes them as a GitHub release.
+
+### Package layout
+
+The frozen app finds its data in the folder above its executable's folder (see `core/paths.py`), so every package has the same layout:
+
+```
+GhostDrive/
+  app/                          GhostDrive executable + _internal/ (GhostDrive.app on macOS)
+  core/Everything_else/
+    models/models.yaml          put .gguf weights here
+    games/, vault/, ...         data folders
+    agents/runtime_<w|m|l>/     GhostDriveAgents runtime
+  README.txt                    install steps for users
+  GhostDrive.bat | GhostDrive.sh + install-linux-deps.sh | Open GhostDrive.command
+```
+
+On Windows the executable must stay next to `_internal/`, which holds `python312.dll`. Running `GhostDrive.exe` from inside the zip, or copying it out of its folder, causes "Failed to load Python DLL". `GhostDrive.bat` and the installer both prevent that.
+
+### Building locally
 
 ```bash
 pip install pyinstaller
 pyinstaller --noconfirm --clean GhostDrive.spec
 pyinstaller --noconfirm --clean GhostDriveAgents.spec
+python packaging/package.py --target local
+python packaging/smoke_test.py --archive release/GhostDrive-local.zip   # .tar.gz on Linux
 ```
+
+Any build, frozen or from source, can check itself with `--self-test`:
+
+```bash
+.venv/bin/python main.py --self-test
+```
+
+### macOS signing
+
+The macOS builds are ad-hoc signed, not notarized, so macOS quarantines them after download. `Open GhostDrive.command` clears the quarantine flag on the package folder. To remove that step, sign with a Developer ID certificate and notarize in CI. That needs an Apple Developer account and its certificate stored as repository secrets.

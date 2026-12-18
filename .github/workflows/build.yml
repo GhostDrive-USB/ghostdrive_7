@@ -1,223 +1,236 @@
-name: Build GhostDrive & Agents
+name: Build GhostDrive
+
+# Every push builds, packages and smoke-tests GhostDrive on Windows, macOS and
+# Linux. Each package is extracted into a fresh folder and started with
+# --self-test in a stripped environment, so a build that would fail on a
+# user's machine (e.g. "Failed to load Python DLL") fails here instead.
+# Pushing a v* tag also publishes the packages as a GitHub release.
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: ['**']
+    tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Windows-x64
+            runner: windows-latest
+            # OpenMP off: an OpenMP build of llama.dll needs vcomp140.dll, which
+            # only machines with Visual Studio or the VC++ redistributable have.
+            cmake_args: -DGGML_NATIVE=off -DGGML_AVX=on -DGGML_AVX2=off -DGGML_FMA=off -DGGML_OPENMP=off
+          - target: macOS-AppleSilicon
+            runner: macos-15
+            cmake_args: -DGGML_METAL=on
+          - target: macOS-Intel
+            runner: macos-15-intel
+            cmake_args: -DGGML_METAL=off -DGGML_NATIVE=off
+          # Ubuntu 22.04 (glibc 2.35) so the build also runs on Debian 12,
+          # Raspberry Pi OS Bookworm and other older distributions.
+          - target: Linux-x64
+            runner: ubuntu-22.04
+            cmake_args: -DGGML_NATIVE=off
+          - target: Linux-ARM64
+            runner: ubuntu-22.04-arm
+            cmake_args: -DGGML_NATIVE=off
+
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      KMP_DUPLICATE_LIB_OK: "TRUE"
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+
+    defaults:
+      run:
+        shell: bash
+
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          # pip's own download cache (torch, PySide6 and the rest). Keyed on
+          # requirements.txt only, so workflow edits don't throw it away.
+          cache-dependency-path: requirements.txt
 
-      - name: Install dependencies
+      - name: Use every CPU core
+        run: |
+          cores=$(python -c "import os; print(os.cpu_count() or 2)")
+          echo "Runner has $cores cores"
+          # Parallel C/C++ compile for llama.cpp (cmake) and any other source builds.
+          echo "CMAKE_BUILD_PARALLEL_LEVEL=$cores" >> "$GITHUB_ENV"
+          echo "MAKEFLAGS=-j$cores" >> "$GITHUB_ENV"
+
+      - name: Install system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake libportaudio2 libgl1 libegl1 libxkbcommon0 \
+            libxkbcommon-x11-0 libfontconfig1 libglib2.0-0 libdbus-1-3 libxcb-cursor0
+
+      # Compiling llama.cpp is the slowest step, so the built wheel is cached.
+      # The key includes the target, its cmake flags and the llama-cpp-python
+      # version, so a new release or a flag change triggers a fresh build.
+      - name: Resolve llama-cpp-python version
+        id: llama
+        env:
+          CMAKE_ARGS: ${{ matrix.cmake_args }}
+        run: |
+          version=$(python -c "import json, urllib.request; print(json.load(urllib.request.urlopen('https://pypi.org/pypi/llama-cpp-python/json'))['info']['version'])")
+          flags=$(python -c "import hashlib, os; print(hashlib.sha256(os.environ['CMAKE_ARGS'].encode()).hexdigest()[:12])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "flags=$flags" >> "$GITHUB_OUTPUT"
+          echo "llama-cpp-python $version, cmake flags hash $flags"
+
+      - name: Restore llama-cpp-python wheel
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: wheels
+          key: llama-wheel-v1-${{ matrix.target }}-py3.12-${{ steps.llama.outputs.version }}-${{ steps.llama.outputs.flags }}
+
+      - name: Build llama-cpp-python wheel
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        env:
+          CMAKE_ARGS: ${{ matrix.cmake_args }}
+        run: |
+          python -m pip install --upgrade pip
+          pip wheel --no-deps --no-binary=llama-cpp-python \
+            "llama-cpp-python==${{ steps.llama.outputs.version }}" -w wheels
+
+      # The Intel cryptography source build otherwise links to Homebrew OpenSSL,
+      # which can collide with Python's older libssl.3.dylib in the bundle.
+      - name: Install statically linked cryptography (macOS Intel)
+        if: matrix.target == 'macOS-Intel'
+        run: |
+          OPENSSL_DIR="$(brew --prefix openssl@3)" OPENSSL_STATIC=1 \
+            python -m pip install --no-cache-dir --no-binary=cryptography --no-deps --force-reinstall cryptography
+
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          $env:CMAKE_ARGS="-DGGML_NATIVE=off -DGGML_AVX=on -DGGML_AVX2=off -DGGML_FMA=off"
-          pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
-          pip install -r requirements.txt
-          pip install pyinstaller
-
-      - name: Verify llama_cpp Windows DLLs
-        run: |
-          python -c "import os, llama_cpp; lib = os.path.join(os.path.dirname(llama_cpp.__file__), 'lib'); print('DLL dir:', lib, os.listdir(lib) if os.path.isdir(lib) else 'MISSING')"
-
-      - name: Build Windows
-        env:
-          KMP_DUPLICATE_LIB_OK: "TRUE"
-        run: |
-          pyinstaller --noconfirm --clean GhostDrive.spec
-          pyinstaller --noconfirm --clean GhostDriveAgents.spec
-
-      - name: Compress
-        run: |
-          Compress-Archive -Path dist/GhostDrive -DestinationPath GhostDrive-Windows.zip -Force
-          Compress-Archive -Path dist/GhostDriveAgents -DestinationPath GhostDriveAgents-Windows.zip -Force
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDrive-Windows
-          path: GhostDrive-Windows.zip
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-Windows
-          path: GhostDriveAgents-Windows.zip
-
-  build-mac-intel:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip cache purge
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          CMAKE_ARGS="-DGGML_METAL=off -DGGML_NATIVE=off" pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
+          # Install the cached/just-built wheel; --only-binary stops pip from
+          # quietly recompiling the sdist without our cmake flags.
+          pip install --find-links wheels --only-binary=llama-cpp-python \
+            "llama-cpp-python==${{ steps.llama.outputs.version }}"
           pip install --only-binary=:all: llvmlite numba || true
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pytest
 
-      - name: Build Mac Intel
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
+      - name: Check native libraries load
+        run: python -c "import llama_cpp, torch, whisper, PySide6.QtWidgets; print('llama_cpp', llama_cpp.__version__, '| torch', torch.__version__)"
+
+      - name: Check cryptography OpenSSL linkage (macOS Intel)
+        if: matrix.target == 'macOS-Intel'
         run: |
-          pyinstaller --noconfirm --clean GhostDrive.spec
-          pyinstaller --noconfirm --clean GhostDriveAgents.spec
+          extension=$(python -c "import cryptography.hazmat.bindings._rust as rust; print(rust.__file__)")
+          otool -L "$extension"
+          if otool -L "$extension" | grep -E '/lib(ssl|crypto)(\.[^/]*)?\.dylib'; then
+            echo "::error::cryptography must not dynamically link OpenSSL"
+            exit 1
+          fi
 
-      - name: Compress
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      - name: Self-test from source
+        run: python main.py --self-test
+
+      # The two apps are independent, so build them at the same time. Each gets
+      # its own work folder and PyInstaller cache so they can't collide.
+      - name: Build executables
         run: |
-          cd dist
-          zip -r ../GhostDrive-macOS-Intel.zip GhostDrive.app
-          zip -r ../GhostDriveAgents-macOS-Intel.zip GhostDriveAgents.app
+          build() {
+            PYINSTALLER_CONFIG_DIR="$RUNNER_TEMP/pyi-$1" \
+              pyinstaller --noconfirm --clean --workpath "$RUNNER_TEMP/pyi-work-$1" "$1.spec" > "pyinstaller-$1.log" 2>&1
+          }
+          build GhostDrive & main_pid=$!
+          build GhostDriveAgents & agents_pid=$!
+          status=0
+          wait $main_pid || { echo "::error::GhostDrive build failed"; status=1; }
+          wait $agents_pid || { echo "::error::GhostDriveAgents build failed"; status=1; }
+          for app in GhostDrive GhostDriveAgents; do
+            echo "::group::PyInstaller log: $app"; cat "pyinstaller-$app.log"; echo "::endgroup::"
+          done
+          exit $status
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDrive-macOS-Intel
-          path: GhostDrive-macOS-Intel.zip
+      - name: Package
+        id: package
+        run: python packaging/package.py --target "${{ matrix.target }}"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-macOS-Intel
-          path: GhostDriveAgents-macOS-Intel.zip
+      - name: Smoke-test the package
+        run: python packaging/smoke_test.py --archive "${{ steps.package.outputs.archive }}"
 
-  build-mac-apple-silicon:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          python -m pip install --upgrade pip
-          python -m pip cache purge
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          CMAKE_ARGS="-DGGML_METAL=on" pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
-          pip install -r requirements.txt
-          pip install pyinstaller
+          choco install innosetup --no-progress -y
+          $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0-dev+$("${{ github.sha }}".Substring(0,7))" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DStageDir=$PWD\release\GhostDrive" "/O$PWD\release" packaging\windows\GhostDrive.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build Apple Silicon Target
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
+      - name: Smoke-test the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean GhostDrive.spec
-          pyinstaller --noconfirm --clean GhostDriveAgents.spec
+          $dir = Join-Path $env:RUNNER_TEMP "GhostDrive Installed"
+          $p = Start-Process -FilePath release\GhostDrive-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+          python packaging/smoke_test.py --dir "$dir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $u = Start-Process -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "uninstaller exited with $($u.ExitCode)" }
 
-      - name: Compress
-        run: |
-          cd dist
-          zip -r ../GhostDrive-macOS-Apple.zip GhostDrive.app
-          zip -r ../GhostDriveAgents-macOS-Apple.zip GhostDriveAgents.app
-
-      - uses: actions/upload-artifact@v4
+      - name: Upload package
+        uses: actions/upload-artifact@v4
         with:
-          name: GhostDrive-macOS-Apple
-          path: GhostDrive-macOS-Apple.zip
+          name: GhostDrive-${{ matrix.target }}
+          path: |
+            release/GhostDrive-${{ matrix.target }}.*
+            release/GhostDrive-Setup.exe
+          if-no-files-found: error
+          # Per-commit builds are large; keep them two weeks. Tagged builds also go to the release.
+          retention-days: 14
+          compression-level: 0
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-macOS-Apple
-          path: GhostDriveAgents-macOS-Apple.zip
-
-  build-linux-x64:
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: '3.12'
+          path: assets
+          merge-multiple: true
 
-      - name: Install system packages
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libportaudio2 libxcb-cursor0 libgl1
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          CMAKE_ARGS="-DGGML_NATIVE=off" pip install --no-cache-dir llama-cpp-python
-          pip install -r requirements.txt
-          pip install pyinstaller
-
-      - name: Build Linux x64
-        run: |
-          pyinstaller --noconfirm --clean GhostDrive.spec
-          pyinstaller --noconfirm --clean GhostDriveAgents.spec
-
-      - name: Compress
-        run: |
-          tar -czvf GhostDrive-Linux-x64.tar.gz -C dist GhostDrive
-          tar -czvf GhostDriveAgents-Linux-x64.tar.gz -C dist GhostDriveAgents
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDrive-Linux-x64
-          path: GhostDrive-Linux-x64.tar.gz
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-Linux-x64
-          path: GhostDriveAgents-Linux-x64.tar.gz
-
-  build-linux-arm64:
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install system packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libportaudio2 libxcb-cursor0 libgl1
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          CMAKE_ARGS="-DGGML_NATIVE=off" pip install --no-cache-dir llama-cpp-python
-          pip install -r requirements.txt
-          pip install pyinstaller
-
-      - name: Build Linux ARM64 (Raspberry Pi)
-        run: |
-          pyinstaller --noconfirm --clean GhostDrive.spec
-          pyinstaller --noconfirm --clean GhostDriveAgents.spec
-
-      - name: Compress
-        run: |
-          tar -czvf GhostDrive-Linux-ARM64.tar.gz -C dist GhostDrive
-          tar -czvf GhostDriveAgents-Linux-ARM64.tar.gz -C dist GhostDriveAgents
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDrive-Linux-ARM64
-          path: GhostDrive-Linux-ARM64.tar.gz
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-Linux-ARM64
-          path: GhostDriveAgents-Linux-ARM64.tar.gz
+          ls -lh assets
+          gh release create "${{ github.ref_name }}" assets/* \
+            --repo "${{ github.repository }}" \
+            --title "GhostDrive ${{ github.ref_name }}" \
+            --generate-notes

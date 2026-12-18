@@ -7,8 +7,9 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 is_mac = platform.system() == 'Darwin'
 is_windows = platform.system() == 'Windows'
 
-# Do not strip relocation tables on Windows or it breaks python312.dll memory mapping
-should_strip = not is_windows
+# Strip only on Linux. On Windows stripping breaks python312.dll relocations, and on
+# macOS it invalidates code signatures, so Apple Silicon kills the app at launch.
+should_strip = platform.system() == 'Linux'
 
 ghost_ico = os.path.join('core', 'Everything_else', 'ghost.ico')
 ghost_icns = os.path.join('core', 'Everything_else', 'ghost.icns')
@@ -60,6 +61,7 @@ a = Analysis(
         'core.Everything_else.agents.tools.weather_tool',
         'core.Everything_else.agents.tools.web_reader_tool',
         'core.Everything_else.agents.tools.web_search_tool',
+        'core.selftest',
         'llama_cpp',
         'llama_cpp.llama_cpp',
         'cryptography',
