@@ -41,29 +41,67 @@ from PySide6.QtGui import QIcon
 # ===============================================================
 # [1] DYNAMIC ROOT DETECTION
 # ===============================================================
-if getattr(sys, 'frozen', False):
-    BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(sys.executable), ".."))
-else:
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+def resolve_base_dir():
+    """Folder that contains core/. Must match core/paths.py get_base_path().
+
+    Frozen layouts (core/ ships beside the app, never inside it):
+      Windows/Linux: <root>/GhostDrive/GhostDrive(.exe)  -> <root>/core
+      macOS:         <root>/GhostDrive.app/Contents/MacOS/GhostDrive -> <root>/core
+    GHOSTDRIVE_CORE may point at a core folder directly (dev and testing).
+    """
+    override = os.environ.get("GHOSTDRIVE_CORE")
+    if override and os.path.isdir(override):
+        return os.path.dirname(os.path.abspath(override))
+    if not getattr(sys, 'frozen', False):
+        return os.path.dirname(os.path.abspath(__file__))
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    if sys.platform == "darwin":
+        root = os.path.abspath(os.path.join(exe_dir, "..", "..", ".."))
+        if not os.path.isdir(os.path.join(root, "core")):
+            fallback = os.path.expanduser("~/Library/Application Support/GhostDrive")
+            if os.path.isdir(os.path.join(fallback, "core")):
+                return fallback
+        return root
+    return os.path.abspath(os.path.join(exe_dir, ".."))
+
+BASE_DIR = resolve_base_dir()
 
 # ===============================================================
 # [2] PATH INJECTION
 # ===============================================================
+if getattr(sys, 'frozen', False) and not os.path.isdir(os.path.join(BASE_DIR, "core")):
+    _msg = (f"GhostDrive could not find its 'core' folder.\n\n"
+            f"Place the 'core' folder next to the GhostDrive application, "
+            f"at:\n{os.path.join(BASE_DIR, 'core')}")
+    try:
+        import ctypes as _ct
+        if sys.platform == "win32":
+            _ct.windll.user32.MessageBoxW(0, _msg, "GhostDrive", 0x10)
+    except Exception:
+        pass
+    print(_msg, file=sys.stderr)
+    sys.exit(2)
+
 sys.path.insert(0, BASE_DIR)
 sys.path.insert(0, os.path.join(BASE_DIR, "core"))
 sys.path.insert(0, os.path.join(BASE_DIR, "core", "Everything_else"))
 
 # ===============================================================
-# [3] IMPORT CORE PATHS AFTER INJECTION
+# [3] IMPORT CORE AFTER INJECTION
+# core is loaded with importlib on purpose: PyInstaller only follows
+# static imports, so this keeps core/ out of the executable bundle.
 # ===============================================================
+import importlib
+
 try:
-    from core.paths import BASE_PATH, CORE_DIR, EVERYTHING_ELSE, USER_DATA
+    _paths = importlib.import_module("core.paths")
 except ImportError:
-    import paths as core_paths
-    BASE_PATH = core_paths.BASE_PATH
-    CORE_DIR = core_paths.CORE_DIR
-    EVERYTHING_ELSE = core_paths.EVERYTHING_ELSE
-    USER_DATA = core_paths.USER_DATA
+    _paths = importlib.import_module("paths")
+
+BASE_PATH = _paths.BASE_PATH
+CORE_DIR = _paths.CORE_DIR
+EVERYTHING_ELSE = _paths.EVERYTHING_ELSE
+USER_DATA = _paths.USER_DATA
 
 PNG_ICON = os.path.join(EVERYTHING_ELSE, "ghost.png")
 ICO_ICON = os.path.join(EVERYTHING_ELSE, "ghost.ico")
@@ -71,8 +109,7 @@ ICON_PATH = PNG_ICON if os.path.exists(PNG_ICON) else ICO_ICON
 
 def print_system_info():
     try:
-        from core import print_system_summary
-        print_system_summary()
+        importlib.import_module("core").print_system_summary()
     except ImportError:
         print("🖥️ GhostDrive Starting...")
 
@@ -80,7 +117,7 @@ main_window = None
 
 def launch_main(username, passphrase, fernet):
     global main_window
-    from ui.main_window import GhostDriveMainWindow
+    GhostDriveMainWindow = importlib.import_module("ui.main_window").GhostDriveMainWindow
     main_window = GhostDriveMainWindow(username, passphrase, fernet)
     if os.path.exists(ICON_PATH):
         main_window.setWindowIcon(QIcon(ICON_PATH))
@@ -109,8 +146,8 @@ def main():
         app.setWindowIcon(QIcon(ICON_PATH))
 
     if args.daemon:
-        from core.Everything_else.agents.daemon import AgentDaemonWindow
-        from core.paths import AGENT_CONFIGS_DIR
+        AgentDaemonWindow = importlib.import_module("core.Everything_else.agents.daemon").AgentDaemonWindow
+        AGENT_CONFIGS_DIR = importlib.import_module("core.paths").AGENT_CONFIGS_DIR
         
         if args.config:
             config_path = args.config
@@ -128,7 +165,7 @@ def main():
     if not getattr(sys, 'frozen', False):
         print_system_info()
     
-    from ui.login_window import LoginWindow
+    LoginWindow = importlib.import_module("ui.login_window").LoginWindow
     login = LoginWindow(on_login_success=launch_main)
     login.show()
     sys.exit(app.exec())

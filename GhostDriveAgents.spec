@@ -1,4 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
+# GhostDriveAgents daemon build.
+#
+# Entry point is packaging/agents_launcher.py, which loads core/ from disk
+# beside the application. core/ is never bundled.
 import os
 import platform
 import llama_cpp
@@ -7,64 +11,32 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 is_mac = platform.system() == 'Darwin'
 is_windows = platform.system() == 'Windows'
 
-# Do not strip relocation tables on Windows or it breaks python312.dll memory mapping
 should_strip = not is_windows
 
-ghost_ico = os.path.join('core', 'Everything_else', 'ghost.ico')
-ghost_icns = os.path.join('core', 'Everything_else', 'ghost.icns')
+ghost_ico = os.path.join('packaging', 'ghost.ico')
+ghost_icns = os.path.join('packaging', 'ghost.icns')
 
-bundled_datas = []
-if os.path.exists(ghost_ico):
-    bundled_datas.append((ghost_ico, os.path.join('core', 'Everything_else')))
-if os.path.exists(ghost_icns):
-    bundled_datas.append((ghost_icns, os.path.join('core', 'Everything_else')))
-
-# Bundle the full llama_cpp package directory (including lib/)
 llama_cpp_dir = os.path.dirname(llama_cpp.__file__)
-bundled_datas.append((llama_cpp_dir, 'llama_cpp'))
+bundled_datas = [(llama_cpp_dir, 'llama_cpp')]
 
-# Explicitly collect native shared libraries (.dll / .dylib / .so) for dependency tracking
 bundled_binaries = collect_dynamic_libs('llama_cpp')
 
 a = Analysis(
-    ['core/Everything_else/agents/daemon.py'],
-    pathex=[
-        '.',
-        'core',
-        'core/Everything_else',
-        'core/Everything_else/agents',
-        'core/Everything_else/agents/tools',
-    ],
+    ['packaging/agents_launcher.py'],
+    pathex=['.'],
     binaries=bundled_binaries,
     datas=bundled_datas,
     hiddenimports=[
-        'core.Everything_else.agents.agent_manifest',
-        'core.Everything_else.agents.decrypt_agent',
-        'core.Everything_else.agents.deploy_agent',
-        'core.Everything_else.agents.load_agent',
-        'core.Everything_else.agents.ram_manager',
-        'core.Everything_else.agents.save_agent_config',
-        'core.Everything_else.agents.telegram_bot',
-        'core.Everything_else.agents.tool_runner',
-        'core.Everything_else.agents.tools.document_manager_tool',
-        'core.Everything_else.agents.tools.document_reader_tool',
-        'core.Everything_else.agents.tools.market_articles_tool',
-        'core.Everything_else.agents.tools.market_data_tool',
-        'core.Everything_else.agents.tools.media_digest_tool',
-        'core.Everything_else.agents.tools.project_manager_tool',
-        'core.Everything_else.agents.tools.rss_feed_tool',
-        'core.Everything_else.agents.tools.scheduled_ping_tool',
-        'core.Everything_else.agents.tools.schedule_ping_tool',
-        'core.Everything_else.agents.tools.sports_news_tool',
-        'core.Everything_else.agents.tools.system_health_tool',
-        'core.Everything_else.agents.tools.weather_tool',
-        'core.Everything_else.agents.tools.web_reader_tool',
-        'core.Everything_else.agents.tools.web_search_tool',
+        # Third-party packages imported by core/ agent code at runtime.
         'llama_cpp',
         'llama_cpp.llama_cpp',
         'cryptography',
+        'cryptography.fernet',
         'psutil',
         'requests',
+        'bs4',          # web_search, web_reader, market_* tools
+        'pypdf',        # document_reader_tool (imported inside a function)
+        'docx',         # document_reader_tool (imported inside a function)
         'yaml',
         'sqlite3',
         'json',
@@ -75,14 +47,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[
-        'matplotlib',
-        'tkinter.test',
-        'unit_test',
-        'pyqtgraph',
-        'torch.tests',
-        'numpy.tests',
-    ],
+    excludes=['core', 'matplotlib', 'tkinter.test', 'unit_test', 'pyqtgraph', 'torch.tests', 'numpy.tests'],
     noarchive=False,
 )
 
@@ -121,5 +86,6 @@ if is_mac:
         info_plist={
             'NSHighResolutionCapable': 'True',
             'LSBackgroundOnly': 'False',
+            'LSMinimumSystemVersion': os.environ.get('MACOSX_DEPLOYMENT_TARGET', '11.0'),
         },
     )

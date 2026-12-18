@@ -1,4 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
+# GhostDrive GUI build.
+#
+# core/ is NOT bundled. It ships as a folder beside the application
+# (see README / packaging). main.py loads core/ from disk with importlib,
+# so PyInstaller never analyzes it. Only third-party packages that core
+# imports at runtime are listed below as hidden imports.
 import os
 import platform
 import llama_cpp
@@ -11,106 +17,60 @@ is_windows = platform.system() == 'Windows'
 # Do not strip relocation tables on Windows or it breaks python312.dll memory mapping
 should_strip = not is_windows
 
-ghost_ico = os.path.join('core', 'Everything_else', 'ghost.ico')
-ghost_icns = os.path.join('core', 'Everything_else', 'ghost.icns')
+# Release builds are windowed. Set GHOSTDRIVE_DEBUG=1 for a console build.
+debug_build = os.environ.get('GHOSTDRIVE_DEBUG') == '1'
+
+# Build-only icons live in packaging/ (not bundled as data).
+ghost_ico = os.path.join('packaging', 'ghost.ico')
+ghost_icns = os.path.join('packaging', 'ghost.icns')
 
 bundled_datas = []
-if os.path.exists(ghost_ico):
-    bundled_datas.append((ghost_ico, os.path.join('core', 'Everything_else')))
-if os.path.exists(ghost_icns):
-    bundled_datas.append((ghost_icns, os.path.join('core', 'Everything_else')))
 
-# Bundle the full llama_cpp package directory (including lib/) and Whisper package assets
+# Native runtime for llama.cpp and Whisper assets (third-party, not core).
 llama_cpp_dir = os.path.dirname(llama_cpp.__file__)
 bundled_datas.append((llama_cpp_dir, 'llama_cpp'))
 
 whisper_dir = os.path.dirname(whisper.__file__)
 bundled_datas.append((whisper_dir, 'whisper'))
 
-# Explicitly collect native shared libraries (.dll / .dylib / .so) for dependency tracking
 bundled_binaries = collect_dynamic_libs('llama_cpp')
 
 a = Analysis(
     ['main.py'],
-    pathex=['.', 'core', 'core/Everything_else'],
+    pathex=['.'],
     binaries=bundled_binaries,
     datas=bundled_datas,
     hiddenimports=[
-        'core.identity',
-        'core.matchmaker',
-        'core.network_manager',
-        'core.network_protocols',
-        'core.paths',
-        'core.peers_manager',
-        'core.platform_utils',
-        'core.system_protocols',
-        'core.ui.agents_page',
-        'core.ui.chat_page',
-        'core.ui.coding_page',
-        'core.ui.games_page',
-        'core.ui.health_page',
-        'core.ui.inventory_page',
-        'core.ui.login_window',
-        'core.ui.main_window',
-        'core.ui.my_drive_page',
-        'core.ui.ollie_page',
-        'core.ui.profile_page',
-        'core.ui.project_page',
-        'core.ui.style_config',
-        'core.ui.sync_page',
-        'core.ui.vault_page',
-        'core.Everything_else.ai_council',
-        'core.Everything_else.bvz_game',
-        'core.Everything_else.chat_manager',
-        'core.Everything_else.coding_worker',
-        'core.Everything_else.command_checker',
-        'core.Everything_else.encryption_engine',
-        'core.Everything_else.filecrypt',
-        'core.Everything_else.final_cleanup',
-        'core.Everything_else.game_engine',
-        'core.Everything_else.ghostvault',
-        'core.Everything_else.health_engine',
-        'core.Everything_else.health_manager',
-        'core.Everything_else.history_manager',
-        'core.Everything_else.inventory_manager',
-        'core.Everything_else.jynx_operator_ui',
-        'core.Everything_else.login_helpers',
-        'core.Everything_else.manifest_manager',
-        'core.Everything_else.market_data',
-        'core.Everything_else.meeting_engine',
-        'core.Everything_else.model_registry',
-        'core.Everything_else.project_engine',
-        'core.Everything_else.project_manager',
-        'core.Everything_else.prompt_builder',
-        'core.Everything_else.prompt_utils',
-        'core.Everything_else.silent_bootstrapper',
-        'core.Everything_else.agents.agent_manifest',
-        'core.Everything_else.agents.daemon',
-        'core.Everything_else.agents.decrypt_agent',
-        'core.Everything_else.agents.deploy_agent',
-        'core.Everything_else.agents.load_agent',
-        'core.Everything_else.agents.ram_manager',
-        'core.Everything_else.agents.save_agent_config',
-        'core.Everything_else.agents.telegram_bot',
-        'core.Everything_else.agents.tool_runner',
+        # Third-party packages imported by core/ at runtime (core is analyzed from disk).
         'llama_cpp',
         'llama_cpp.llama_cpp',
-        'sounddevice',
         'whisper',
-        'numpy',
         'torch',
-        'tqdm',
+        'numpy',
+        'scipy',
+        'sounddevice',
+        'pyqtgraph',
         'cryptography',
+        'cryptography.fernet',
         'psutil',
         'requests',
+        'bs4',
+        'pypdf',
+        'docx',
+        'yaml',
+        'sqlite3',
+        'tqdm',
         'PySide6.QtCore',
         'PySide6.QtGui',
         'PySide6.QtWidgets',
+        'PySide6.QtWebEngineCore',
+        'PySide6.QtWebEngineWidgets',
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['matplotlib', 'tkinter.test', 'unit_test', 'torch.tests', 'numpy.tests'],
+    # Never collect core/ or the agent launcher's core copy into this bundle.
+    excludes=['core', 'matplotlib', 'tkinter.test', 'unit_test', 'torch.tests', 'numpy.tests'],
     noarchive=False,
 )
 
@@ -126,7 +86,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=should_strip,
     upx=False,
-    console=True,
+    console=debug_build,
     icon=ghost_ico if (not is_mac and os.path.exists(ghost_ico)) else None,
 )
 
@@ -149,5 +109,6 @@ if is_mac:
         info_plist={
             'NSHighResolutionCapable': 'True',
             'LSBackgroundOnly': 'False',
+            'LSMinimumSystemVersion': os.environ.get('MACOSX_DEPLOYMENT_TARGET', '11.0'),
         },
     )

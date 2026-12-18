@@ -105,8 +105,10 @@ except ImportError as import_err:
 
 def get_bundled_resource_path(relative_path: str) -> str:
     """Resolves absolute path to bundled resources, supporting PyInstaller's _internal directory."""
+    # core/ ships beside the app (not inside _MEIPASS), so resolve from the on-disk root.
     if getattr(sys, 'frozen', False):
-        base_path = Path(sys._MEIPASS)
+        from core.paths import BASE_PATH
+        base_path = Path(BASE_PATH)
     else:
         base_path = Path(PROJECT_ROOT)
     

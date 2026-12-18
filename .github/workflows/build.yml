@@ -1,151 +1,253 @@
 name: Build GhostDrive & Agents
 
+# Builds every platform, runs guard and smoke checks, packages installers,
+# and (on v* tags) publishes a GitHub Release with SHA256SUMS.txt.
+#
+# Layout shipped to users (core/ is never inside an executable):
+#   <install root>/GhostDrive/GhostDrive(.exe)
+#   <install root>/GhostDriveAgents/GhostDriveAgents(.exe)
+#   <install root>/core/            <- platform-independent, from git archive
+
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  PYINSTALLER_VERSION: '6.11.1'
+  PY_VERSION: '3.12'
+  APP_VERSION_FALLBACK: '0.0.0-dev'
+
 jobs:
+  # ------------------------------------------------------------------
+  # Windows x64 (Windows 10+; Python 3.12 requires 10)
+  # ------------------------------------------------------------------
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PY_VERSION }}
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          $env:CMAKE_ARGS="-DGGML_NATIVE=off -DGGML_AVX=on -DGGML_AVX2=off -DGGML_FMA=off"
-          pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
+          CMAKE_ARGS="-DGGML_NATIVE=off -DGGML_AVX=on -DGGML_AVX2=off -DGGML_FMA=off" \
+            pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install "pyinstaller==${PYINSTALLER_VERSION}"
 
       - name: Verify llama_cpp Windows DLLs
         run: |
           python -c "import os, llama_cpp; lib = os.path.join(os.path.dirname(llama_cpp.__file__), 'lib'); print('DLL dir:', lib, os.listdir(lib) if os.path.isdir(lib) else 'MISSING')"
 
-      - name: Build Windows
+      - name: Build
         env:
           KMP_DUPLICATE_LIB_OK: "TRUE"
         run: |
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
-      - name: Compress
+      - name: Guard - core must not be inside the bundle
         run: |
-          Compress-Archive -Path dist/GhostDrive -DestinationPath GhostDrive-Windows.zip -Force
-          Compress-Archive -Path dist/GhostDriveAgents -DestinationPath GhostDriveAgents-Windows.zip -Force
+          if grep -E "'core(\.|')" build/GhostDrive/Analysis-00.toc build/GhostDriveAgents/Analysis-00.toc; then
+            echo "::error::core/ leaked into the PyInstaller analysis"; exit 1
+          fi
+          for d in dist/GhostDrive dist/GhostDriveAgents; do
+            if [ -e "$d/_internal/core" ] || [ -e "$d/core" ]; then
+              echo "::error::core/ found inside $d"; exit 1
+            fi
+          done
+
+      - name: Stage release layout
+        run: |
+          mkdir -p stage
+          cp -r dist/GhostDrive dist/GhostDriveAgents stage/
+          git archive HEAD core | tar -x -C stage
+
+      - name: Smoke test (GUI starts with core beside it)
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 60 stage/GhostDrive/GhostDrive.exe
+          rc=$?
+          set -e
+          # 124 = still running when the timeout fired, which is the pass case.
+          if [ "$rc" -ne 124 ]; then echo "::error::GhostDrive exited early with code $rc"; exit 1; fi
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 20 stage/GhostDriveAgents/GhostDriveAgents.exe
+          rc=$?
+          set -e
+          if [ "$rc" -eq 2 ]; then echo "::error::GhostDriveAgents could not find core/"; exit 1; fi
+
+      - name: Package installer and portable zip
+        run: |
+          choco install innosetup -y --no-progress
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then VERSION="${APP_VERSION_FALLBACK}"; fi
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" \
+            "/DAppVersion=${VERSION}" \
+            "/DStageDir=$(cygpath -w "$PWD/stage")" \
+            "packaging/GhostDrive.iss"
+          mv output/GhostDrive-Setup-x64.exe ./GhostDrive-Setup-x64.exe
+          (cd stage && zip -qr ../GhostDrive-Windows-x64-portable.zip .)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GhostDrive-Windows
-          path: GhostDrive-Windows.zip
+          name: windows-x64
+          path: |
+            GhostDrive-Setup-x64.exe
+            GhostDrive-Windows-x64-portable.zip
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-Windows
-          path: GhostDriveAgents-Windows.zip
-
+  # ------------------------------------------------------------------
+  # macOS Intel (10.15+) and Apple Silicon (11.0+)
+  # ------------------------------------------------------------------
   build-mac-intel:
     runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "10.15"
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PY_VERSION }}
 
       - name: Install dependencies
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           python -m pip install --upgrade pip
-          python -m pip cache purge
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          CMAKE_ARGS="-DGGML_METAL=off -DGGML_NATIVE=off" pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
-          pip install --only-binary=:all: llvmlite numba || true
+          CMAKE_ARGS="-DGGML_METAL=off -DGGML_NATIVE=off -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET}" \
+            pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install "pyinstaller==${PYINSTALLER_VERSION}"
 
-      - name: Build Mac Intel
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
+      - name: Build
         run: |
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
-      - name: Compress
+      - name: Guard - core must not be inside the bundle
         run: |
-          cd dist
-          zip -r ../GhostDrive-macOS-Intel.zip GhostDrive.app
-          zip -r ../GhostDriveAgents-macOS-Intel.zip GhostDriveAgents.app
+          if grep -E "'core(\.|')" build/GhostDrive/Analysis-00.toc build/GhostDriveAgents/Analysis-00.toc; then
+            echo "::error::core/ leaked into the PyInstaller analysis"; exit 1
+          fi
+
+      - name: Ad-hoc sign and stage
+        run: |
+          mkdir -p stage
+          cp -R dist/GhostDrive.app dist/GhostDriveAgents.app stage/
+          codesign --force --deep -s - stage/GhostDrive.app
+          codesign --force --deep -s - stage/GhostDriveAgents.app
+          git archive HEAD core | tar -x -C stage
+
+      - name: Smoke test
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 60 stage/GhostDrive.app/Contents/MacOS/GhostDrive
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then echo "::error::GhostDrive exited early with code $rc"; exit 1; fi
+
+      - name: Report minimum macOS version of bundled binaries
+        run: |
+          find stage -name '*.dylib' -o -name '*.so' | while read -r f; do
+            otool -l "$f" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; f=0}' | head -1
+          done | sort -V | uniq -c | tail -5 || true
+
+      - name: Package DMG
+        run: |
+          brew install create-dmg
+          create-dmg --volname "GhostDrive" --window-size 600 400 --icon-size 100 \
+            --app-drop-link 420 180 --icon "GhostDrive.app" 180 180 \
+            GhostDrive-macOS-Intel.dmg stage/ || true
+          test -f GhostDrive-macOS-Intel.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GhostDrive-macOS-Intel
-          path: GhostDrive-macOS-Intel.zip
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-macOS-Intel
-          path: GhostDriveAgents-macOS-Intel.zip
+          name: macos-intel
+          path: GhostDrive-macOS-Intel.dmg
 
   build-mac-apple-silicon:
     runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PY_VERSION }}
 
       - name: Install dependencies
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           python -m pip install --upgrade pip
-          python -m pip cache purge
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          CMAKE_ARGS="-DGGML_METAL=on" pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
+          CMAKE_ARGS="-DGGML_METAL=on -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET}" \
+            pip install --no-cache-dir --no-binary=llama-cpp-python llama-cpp-python
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install "pyinstaller==${PYINSTALLER_VERSION}"
 
-      - name: Build Apple Silicon Target
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "14.0"
+      - name: Build
         run: |
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
-      - name: Compress
+      - name: Guard - core must not be inside the bundle
         run: |
-          cd dist
-          zip -r ../GhostDrive-macOS-Apple.zip GhostDrive.app
-          zip -r ../GhostDriveAgents-macOS-Apple.zip GhostDriveAgents.app
+          if grep -E "'core(\.|')" build/GhostDrive/Analysis-00.toc build/GhostDriveAgents/Analysis-00.toc; then
+            echo "::error::core/ leaked into the PyInstaller analysis"; exit 1
+          fi
+
+      - name: Ad-hoc sign and stage
+        run: |
+          mkdir -p stage
+          cp -R dist/GhostDrive.app dist/GhostDriveAgents.app stage/
+          codesign --force --deep -s - stage/GhostDrive.app
+          codesign --force --deep -s - stage/GhostDriveAgents.app
+          git archive HEAD core | tar -x -C stage
+
+      - name: Smoke test
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 60 stage/GhostDrive.app/Contents/MacOS/GhostDrive
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then echo "::error::GhostDrive exited early with code $rc"; exit 1; fi
+
+      - name: Package DMG
+        run: |
+          brew install create-dmg
+          create-dmg --volname "GhostDrive" --window-size 600 400 --icon-size 100 \
+            --app-drop-link 420 180 --icon "GhostDrive.app" 180 180 \
+            GhostDrive-macOS-Apple.dmg stage/ || true
+          test -f GhostDrive-macOS-Apple.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GhostDrive-macOS-Apple
-          path: GhostDrive-macOS-Apple.zip
+          name: macos-apple-silicon
+          path: GhostDrive-macOS-Apple.dmg
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-macOS-Apple
-          path: GhostDriveAgents-macOS-Apple.zip
-
+  # ------------------------------------------------------------------
+  # Linux (built on Ubuntu 22.04 for glibc 2.35 compatibility)
+  # ------------------------------------------------------------------
   build-linux-x64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PY_VERSION }}
 
       - name: Install system packages
         run: |
@@ -158,36 +260,56 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           CMAKE_ARGS="-DGGML_NATIVE=off" pip install --no-cache-dir llama-cpp-python
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install "pyinstaller==${PYINSTALLER_VERSION}"
 
-      - name: Build Linux x64
+      - name: Build
         run: |
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
-      - name: Compress
+      - name: Guard - core must not be inside the bundle
         run: |
-          tar -czvf GhostDrive-Linux-x64.tar.gz -C dist GhostDrive
-          tar -czvf GhostDriveAgents-Linux-x64.tar.gz -C dist GhostDriveAgents
+          if grep -E "'core(\.|')" build/GhostDrive/Analysis-00.toc build/GhostDriveAgents/Analysis-00.toc; then
+            echo "::error::core/ leaked into the PyInstaller analysis"; exit 1
+          fi
+
+      - name: Stage release layout
+        run: |
+          mkdir -p stage
+          cp -r dist/GhostDrive dist/GhostDriveAgents stage/
+          git archive HEAD core | tar -x -C stage
+
+      - name: Smoke test
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 60 stage/GhostDrive/GhostDrive
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then echo "::error::GhostDrive exited early with code $rc"; exit 1; fi
+
+      - name: Report highest GLIBC symbol required
+        run: |
+          find stage -type f \( -name '*.so*' -o -perm -u+x \) -print0 \
+            | xargs -0 -I{} sh -c 'objdump -T "{}" 2>/dev/null | grep -o "GLIBC_[0-9.]*"' \
+            | sort -uV | tail -1
+
+      - name: Package tarball
+        run: |
+          tar -czf GhostDrive-Linux-x64.tar.gz -C stage .
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GhostDrive-Linux-x64
+          name: linux-x64
           path: GhostDrive-Linux-x64.tar.gz
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GhostDriveAgents-Linux-x64
-          path: GhostDriveAgents-Linux-x64.tar.gz
-
   build-linux-arm64:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PY_VERSION }}
 
       - name: Install system packages
         run: |
@@ -200,24 +322,68 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           CMAKE_ARGS="-DGGML_NATIVE=off" pip install --no-cache-dir llama-cpp-python
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install "pyinstaller==${PYINSTALLER_VERSION}"
 
-      - name: Build Linux ARM64 (Raspberry Pi)
+      - name: Build
         run: |
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
-      - name: Compress
+      - name: Guard - core must not be inside the bundle
         run: |
-          tar -czvf GhostDrive-Linux-ARM64.tar.gz -C dist GhostDrive
-          tar -czvf GhostDriveAgents-Linux-ARM64.tar.gz -C dist GhostDriveAgents
+          if grep -E "'core(\.|')" build/GhostDrive/Analysis-00.toc build/GhostDriveAgents/Analysis-00.toc; then
+            echo "::error::core/ leaked into the PyInstaller analysis"; exit 1
+          fi
+
+      - name: Stage release layout
+        run: |
+          mkdir -p stage
+          cp -r dist/GhostDrive dist/GhostDriveAgents stage/
+          git archive HEAD core | tar -x -C stage
+
+      - name: Smoke test
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 60 stage/GhostDrive/GhostDrive
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then echo "::error::GhostDrive exited early with code $rc"; exit 1; fi
+
+      - name: Package tarball
+        run: |
+          tar -czf GhostDrive-Linux-ARM64.tar.gz -C stage .
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GhostDrive-Linux-ARM64
+          name: linux-arm64
           path: GhostDrive-Linux-ARM64.tar.gz
 
-      - uses: actions/upload-artifact@v4
+  # ------------------------------------------------------------------
+  # Release: checksums + core archive, published only for v* tags
+  # ------------------------------------------------------------------
+  release:
+    needs: [build-windows, build-mac-intel, build-mac-apple-silicon, build-linux-x64, build-linux-arm64]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write   # only this job may write to the repository
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
         with:
-          name: GhostDriveAgents-Linux-ARM64
-          path: GhostDriveAgents-Linux-ARM64.tar.gz
+          path: artifacts
+          merge-multiple: true
+
+      - name: Core archive and checksums
+        run: |
+          git archive --format=zip --output artifacts/GhostDrive-core.zip HEAD core
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

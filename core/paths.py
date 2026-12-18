@@ -3,15 +3,24 @@ import sys
 from cryptography.fernet import Fernet
 
 def get_base_path():
-    """Finds the GHOSTDRIVE root folder regardless of OS or packaging."""
+    """Finds the GHOSTDRIVE root folder (the folder that contains core/).
+
+    Must stay in sync with resolve_base_dir() in main.py.
+    """
+    override = os.environ.get("GHOSTDRIVE_CORE")
+    if override and os.path.isdir(override):
+        return os.path.dirname(os.path.abspath(override))
     if getattr(sys, 'frozen', False):
-        ext_path = os.path.dirname(sys.executable)
-        if sys.platform == 'darwin':  # macOS App Bundle structure
-            return os.path.abspath(os.path.join(ext_path, "../../../.."))
-        else:  # Windows and Linux standalone executables
-            return os.path.abspath(os.path.join(ext_path, ".."))
-    else:
-        return os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        if sys.platform == 'darwin':  # GhostDrive.app/Contents/MacOS/<exe>
+            root = os.path.abspath(os.path.join(exe_dir, "..", "..", ".."))
+            if not os.path.isdir(os.path.join(root, "core")):
+                fallback = os.path.expanduser("~/Library/Application Support/GhostDrive")
+                if os.path.isdir(os.path.join(fallback, "core")):
+                    return fallback
+            return root
+        return os.path.abspath(os.path.join(exe_dir, ".."))  # Windows and Linux
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 def get_target_os_key(platform_str: str = None) -> str:
     """Returns 'w', 'm', or 'l' based on the operating system."""

@@ -33,3 +33,29 @@ def test_master_key_created_once_and_reused(tmp_path, monkeypatch):
     key = paths.get_or_create_master_key()
     Fernet(key)  # valid Fernet key
     assert paths.get_or_create_master_key() == key
+
+
+@pytest.mark.parametrize(
+    "platform_str,exe,expected_root",
+    [
+        ("win32", os.path.join("R", "GhostDrive", "GhostDrive.exe"), "R"),
+        ("linux", os.path.join("R", "GhostDrive", "GhostDrive"), "R"),
+        ("darwin", os.path.join("R", "GhostDrive.app", "Contents", "MacOS", "GhostDrive"), "R"),
+    ],
+)
+def test_frozen_base_path_is_folder_beside_app(monkeypatch, tmp_path, platform_str, exe, expected_root):
+    root = tmp_path / "R"
+    (root / "core").mkdir(parents=True)
+    exe_path = tmp_path / exe
+    monkeypatch.delenv("GHOSTDRIVE_CORE", raising=False)
+    monkeypatch.setattr(paths.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(paths.sys, "executable", str(exe_path))
+    monkeypatch.setattr(paths.sys, "platform", platform_str)
+    assert paths.get_base_path() == os.path.abspath(str(root))
+
+
+def test_ghostdrive_core_env_override(monkeypatch, tmp_path):
+    core_dir = tmp_path / "elsewhere" / "core"
+    core_dir.mkdir(parents=True)
+    monkeypatch.setenv("GHOSTDRIVE_CORE", str(core_dir))
+    assert paths.get_base_path() == os.path.abspath(str(tmp_path / "elsewhere"))
