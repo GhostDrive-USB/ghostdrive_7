@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QColor, QIcon, QPixmap, QImage, QPainter, QPainterPath
 from .style_config import T, STYLE_BUTTON, COLOR_ACCENT, ghost_prompt, ghost_alert, STYLE_SCROLLBAR
+from .style_config import FONT_STACK_MONO
 
 class MyDrivePage(QWidget):
     def __init__(self, engine, manifest):
@@ -58,7 +59,7 @@ class MyDrivePage(QWidget):
                 border-radius: 20px;
                 color: {COLOR_ACCENT};
                 padding: 10px 18px;
-                font-family: 'Consolas'; font-size: 11px;
+                font-family: {FONT_STACK_MONO}; font-size: 11px;
             }}
             QLineEdit:focus {{ border: 1px solid {COLOR_ACCENT}; background: #121d2f; }}
         """)
@@ -209,7 +210,7 @@ class MyDrivePage(QWidget):
                 background-color: {T['PROTOCOL_BG']}; 
                 color: {GOLD}; 
                 border: 1px solid {GOLD}; 
-                font-family: 'Consolas'; font-size: 10px;
+                font-family: {FONT_STACK_MONO}; font-size: 10px;
             }} 
             QMenu::item {{ padding: 8px 25px; }}
             QMenu::item:selected {{ background: rgba(255, 176, 0, 0.2); color: white; }}
@@ -486,7 +487,7 @@ class MyDrivePage(QWidget):
                 background-color: {T['PROTOCOL_BG']}; 
                 color: {GOLD}; 
                 border: 1px solid {GOLD}; 
-                font-family: 'Consolas'; font-size: 10px;
+                font-family: {FONT_STACK_MONO}; font-size: 10px;
             }} 
             QMenu::item {{ padding: 8px 25px; }}
             QMenu::item:selected {{ background: rgba(255, 176, 0, 0.2); color: white; }}

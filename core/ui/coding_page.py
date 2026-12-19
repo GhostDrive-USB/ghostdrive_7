@@ -15,6 +15,7 @@ from .style_config import (
     T, COLOR_ACCENT, COLOR_BG, COLOR_BORDER, 
     STYLE_BUTTON, STYLE_SCROLLBAR
 )
+from .style_config import FONT_STACK_UI, FONT_STACK_MONO
 
 class CodingPage(QWidget):
     def __init__(self, username, passphrase, fernet, **kwargs):
@@ -37,14 +38,14 @@ class CodingPage(QWidget):
             font-size: 22px; 
             letter-spacing: 1px; 
             border: none;
-            font-family: 'Segoe UI', sans-serif;
+            font-family: {FONT_STACK_UI};
         """)
         
         # System Status (Now Blue/Cyan instead of Green)
         self.status_tag = QLabel("SYSTEM READY")
         self.status_tag.setStyleSheet(f"""
             color: {COLOR_ACCENT}; 
-            font-family: 'Consolas'; 
+            font-family: {FONT_STACK_MONO}; 
             font-size: 11px; 
             font-weight: bold; 
             border: 1px solid {COLOR_ACCENT}; 
@@ -89,7 +90,7 @@ class CodingPage(QWidget):
                 border-radius: 4px;
                 color: {T['TEXT_MAIN']};
                 padding: 12px;
-                font-family: 'Consolas';
+                font-family: {FONT_STACK_MONO};
                 font-size: 13px;
             }}
         """)
@@ -172,7 +173,7 @@ class CodingPage(QWidget):
                 border: 1px solid {border_col};
                 border-radius: 8px;
                 color: {"#58a6ff" if is_output else "#c9d1d9"};
-                font-family: 'Consolas', 'Fira Code', monospace;
+                font-family: {FONT_STACK_MONO};
                 font-size: 13px;
                 padding: 15px;
             }}

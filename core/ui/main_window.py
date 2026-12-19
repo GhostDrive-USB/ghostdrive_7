@@ -17,7 +17,7 @@ from core.Everything_else.manifest_manager import ManifestManager
 from core.Everything_else.encryption_engine import GhostEngine
 
 # --- Style Imports ---
-from .style_config import T, COLOR_BG, COLOR_ACCENT, COLOR_FG
+from .style_config import T, COLOR_BG, COLOR_ACCENT, COLOR_FG, FONT_STACK_MONO
 
 # --- Page Imports ---
 from .my_drive_page import MyDrivePage
@@ -158,7 +158,7 @@ class GhostDriveMainWindow(QMainWindow):
 
         # Storage Readout
         self.storage_info = QLabel("CAPACITY: ANALYZING...")
-        self.storage_info.setStyleSheet("color: #8b949e; font-size: 9px; font-family: 'Consolas';")
+        self.storage_info.setStyleSheet(f"color: #8b949e; font-size: 9px; font-family: {FONT_STACK_MONO};")
         tile_lay.addWidget(self.storage_info)
 
         # Progress Bar

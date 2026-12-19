@@ -11,6 +11,7 @@ from .style_config import (
     STYLE_SECTION_TITLE, STYLE_HUD_VAL, STYLE_HUD_LBL, STYLE_HEURISTIC_INPUT,
     STYLE_CARD_HEURISTIC
 )
+from .style_config import FONT_STACK_MONO
 
 # Logic/Path Imports
 from core.paths import USER_DATA, PROJECTS_DIR, INVENTORY_DIR, CORE_DIR, MODELS_DIR
@@ -49,7 +50,7 @@ class ProfilePage(QWidget):
         self.title_label.setStyleSheet(f"color: {COLOR_FG}; font-size: 20px; font-weight: 900; letter-spacing: 3px;")
         
         self.uptime_label = QLabel("UPTIME: --")
-        self.uptime_label.setStyleSheet(f"color: {COLOR_ACCENT}; font-family: 'Consolas'; font-size: 11px;")
+        self.uptime_label.setStyleSheet(f"color: {COLOR_ACCENT}; font-family: {FONT_STACK_MONO}; font-size: 11px;")
         
         header_row.addWidget(self.title_label)
         header_row.addStretch()
@@ -220,12 +221,12 @@ class ProfilePage(QWidget):
             cmd_row = QHBoxLayout()
             cmd_row.setSpacing(15)
             cmd_lbl = QLabel(f"> {cmd}")
-            cmd_lbl.setStyleSheet(f"color: {COLOR_FG}; font-family: 'Consolas', 'Monospace'; font-size: 18px; font-weight: bold; border: none;")
+            cmd_lbl.setStyleSheet(f"color: {COLOR_FG}; font-family: {FONT_STACK_MONO}; font-size: 18px; font-weight: bold; border: none;")
             dots = QLabel("................................................")
             dots.setStyleSheet(f"color: {T['BORDER']}; border: none; font-size: 10px;")
             dots.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             desc_lbl = QLabel(desc.upper())
-            desc_lbl.setStyleSheet(f"color: {COLOR_TEXT_DIM}; font-size: 12px; border: none; font-family: 'Consolas';")
+            desc_lbl.setStyleSheet(f"color: {COLOR_TEXT_DIM}; font-size: 12px; border: none; font-family: {FONT_STACK_MONO};")
             cmd_row.addWidget(cmd_lbl); cmd_row.addWidget(dots); cmd_row.addWidget(desc_lbl)
             terminal_layout.addLayout(cmd_row)
             terminal_layout.addSpacing(8)
@@ -271,7 +272,7 @@ class ProfilePage(QWidget):
             v_lay.setContentsMargins(0,0,0,0)
             v_lay.setSpacing(4)
             f_label = QLabel(f"{feature}")
-            f_label.setStyleSheet(f"color: {COLOR_ACCENT}; font-weight: 800; font-size: 11px; font-family: 'Consolas';")
+            f_label.setStyleSheet(f"color: {COLOR_ACCENT}; font-weight: 800; font-size: 11px; font-family: {FONT_STACK_MONO};")
             i_label = QLabel(instruction)
             i_label.setWordWrap(True)
             i_label.setStyleSheet(f"color: {COLOR_FG}; font-size: 11px; line-height: 15px; opacity: 0.8;")

@@ -17,6 +17,7 @@ from .style_config import (
     T, COLOR_ACCENT, COLOR_BORDER, STYLE_HUD_VAL, FONT_MAIN, STYLE_HUD_LBL,
     ghost_prompt, ghost_alert, STYLE_INPUT, TacticalDialog, STYLE_SCROLLBAR
 )
+from .style_config import FONT_STACK_UI, FONT_STACK_MONO
 from core.Everything_else.manifest_manager import ManifestManager
 from core.Everything_else.encryption_engine import GhostEngine
 from core.Everything_else.project_engine import ProjectEngine
@@ -646,7 +647,7 @@ class ProjectsPage(QWidget):
         """)
     
         self.deadline_lbl = QLabel("DEADLINE: N/A")
-        self.deadline_lbl.setStyleSheet(f"color: {COLOR_ACCENT}; font-family: 'Consolas'; font-size: 11px; font-weight: bold;")
+        self.deadline_lbl.setStyleSheet(f"color: {COLOR_ACCENT}; font-family: {FONT_STACK_MONO}; font-size: 11px; font-weight: bold;")
 
         # --- Description ---
         self.proj_desc = QLabel("Initialize a project to begin tracking objectives.")
@@ -1055,7 +1056,7 @@ class ProjectsPage(QWidget):
         type_lbl = QLabel(doc.get('type', 'DATA').upper())
         type_lbl.setStyleSheet(f"""
             color: {COLOR_ACCENT}; 
-            font-family: 'Consolas'; 
+            font-family: {FONT_STACK_MONO}; 
             font-size: 9px; 
             font-weight: bold; 
             letter-spacing: 1.5px;
@@ -1088,7 +1089,7 @@ class ProjectsPage(QWidget):
         name_lbl.setWordWrap(True)
         name_lbl.setStyleSheet(f"""
             color: {T['TEXT_MAIN']}; 
-            font-family: '{FONT_MAIN}';
+            font-family: {FONT_STACK_UI};
             font-size: 12px; 
             font-weight: bold;
             background: transparent;
@@ -1283,7 +1284,7 @@ class ProjectsPage(QWidget):
         form_layout.setSpacing(14)
         form_layout.setContentsMargins(18, 12, 18, 12)
 
-        LABEL_STYLE = f"color: {T.get('TEXT_DIM', '#8b949e')}; font-family: '{FONT_MAIN}'; font-size: 10px; font-weight: 700; letter-spacing: 1px;"
+        LABEL_STYLE = f"color: {T.get('TEXT_DIM', '#8b949e')}; font-family: {FONT_STACK_UI}; font-size: 10px; font-weight: 700; letter-spacing: 1px;"
 
         # Stylish accent-bordered inputs
         CLEAN_INPUT_STYLE = f"""
@@ -1294,7 +1295,7 @@ class ProjectsPage(QWidget):
                 border-left: 3px solid {T.get('TEXT_DIM', '#484f58')};
                 border-radius: 6px;
                 padding: 8px 12px;
-                font-family: '{FONT_MAIN}';
+                font-family: {FONT_STACK_UI};
                 font-size: 12px;
             }}
             QLineEdit:focus {{
@@ -1393,7 +1394,7 @@ class ProjectsPage(QWidget):
                 background: rgba(88, 166, 255, 0.04);
                 padding: 9px; 
                 border-radius: 6px;
-                font-family: '{FONT_MAIN}';
+                font-family: {FONT_STACK_UI};
                 font-size: 11px;
                 font-weight: 700;
                 letter-spacing: 0.5px;

@@ -12,6 +12,7 @@ from .style_config import (
     COLOR_BG, COLOR_FG, COLOR_ACCENT, COLOR_BUTTON, 
     COLOR_HIGHLIGHT, COLOR_BORDER, COLOR_PROTOCOL, COLOR_PAGE_BG
 )
+from .style_config import FONT_STACK_MONO
 
 
 # --- System Imports ---
@@ -67,7 +68,7 @@ class HuggingFaceHubDialog(QDialog):
         title_label = QLabel("HUGGINGFACE")
         title_label.setStyleSheet(f"""
             color: {T.get('PROTOCOL_GOLD', '#FFB000')}; 
-            font-family: 'Consolas', monospace; 
+            font-family: {FONT_STACK_MONO}; 
             font-size: 13px; 
             font-weight: bold; 
             letter-spacing: 1px;
@@ -104,7 +105,7 @@ class HuggingFaceHubDialog(QDialog):
                 color: #FF5555;
                 border: 1px solid #FF5555;
                 border-radius: 4px;
-                font-family: 'Consolas', monospace;
+                font-family: {FONT_STACK_MONO};
                 font-size: 11px;
                 font-weight: bold;
                 padding: 5px 15px;
@@ -269,7 +270,7 @@ class ProtocolDialog(TacticalDialog):
                     color: {T['PROTOCOL_GOLD']};
                     border: 1px solid {T['HUD_LINE']};
                     border-radius: 4px;
-                    font-family: 'Consolas';
+                    font-family: {FONT_STACK_MONO};
                 }}
             """)
             self.container.layout().insertWidget(3, self.selector)
@@ -456,7 +457,7 @@ class ChatPage(QWidget):
                 color: {dim_text};
                 border: 1px solid rgba(255, 255, 255, 0.05);
                 border-radius: 4px;
-                font-family: 'Consolas', monospace;
+                font-family: {FONT_STACK_MONO};
                 font-size: 18px; /* Slightly larger text to balance out the larger block */
                 font-weight: bold;
             }}
@@ -506,7 +507,7 @@ class ChatPage(QWidget):
                 border: none;
                 background: transparent;
                 color: {T.get('TEXT_DIM', '#888')};
-                font-family: 'Consolas';
+                font-family: {FONT_STACK_MONO};
                 font-size: 13px;
                 outline: none;
             }}
@@ -1070,7 +1071,7 @@ class ChatPage(QWidget):
                 child.hide()
 
         msg = QLabel(f"DELETE SESSION: {session_name}?\n\nThis action is final and cannot be undone.")
-        msg.setStyleSheet(f"color: {T['PROTOCOL_GOLD']}; font-family: 'Consolas'; font-size: 14px; padding: 30px 10px;")
+        msg.setStyleSheet(f"color: {T['PROTOCOL_GOLD']}; font-family: {FONT_STACK_MONO}; font-size: 14px; padding: 30px 10px;")
         msg.setAlignment(Qt.AlignCenter)
         msg.setWordWrap(True)
     
@@ -1156,7 +1157,7 @@ class ChatPage(QWidget):
             self.image_preview.setStyleSheet(f"""
                 QLabel#ImagePreview {{
                     color: {gold_color};
-                    font-family: 'Consolas';
+                    font-family: {FONT_STACK_MONO};
                     font-size: 13px;
                     border: 1px dashed {T.get('BORDER', '#2A2A2A')};
                     background-color: rgba(255, 176, 0, 0.02);

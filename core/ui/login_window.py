@@ -16,6 +16,7 @@ from .style_config import (
     FONT_FAMILY, T, COLOR_BG, COLOR_FG, COLOR_ACCENT, 
     STYLE_INPUT, STYLE_BUTTON
 )
+from .style_config import FONT_STACK_UI
 
 # --- ORIGINAL SYSTEM PATHS ---
 try:
@@ -86,7 +87,7 @@ class LoginWindow(QWidget):
         self.hint_label = QLabel('*If it\'s your first time logging in, enter the credentials you want to have then press "Create New Account"')
         self.hint_label.setAlignment(Qt.AlignCenter)
         self.hint_label.setWordWrap(True)
-        self.hint_label.setStyleSheet(f"color: {T['TEXT_DIM']}; font-family: '{FONT_FAMILY}'; font-size: 9px; line-height: 1.2;")
+        self.hint_label.setStyleSheet(f"color: {T['TEXT_DIM']}; font-family: {FONT_STACK_UI}; font-size: 9px; line-height: 1.2;")
 
         self.layout.addStretch(2) 
         self.layout.addWidget(self.title_label)
@@ -112,7 +113,7 @@ class LoginWindow(QWidget):
         self.bubble.setFixedSize(240, 240) # Slightly bigger to fit names
         self.bubble.move(80, 120) 
         self.bubble.setWordWrap(True)
-        self.bubble.setStyleSheet(f"color: white; font-family: '{FONT_FAMILY}'; font-weight: 900; font-size: 18px; letter-spacing: 1px; padding: 20px;")
+        self.bubble.setStyleSheet(f"color: white; font-family: {FONT_STACK_UI}; font-weight: 900; font-size: 18px; letter-spacing: 1px; padding: 20px;")
 
         self.apply_theme()
 
@@ -215,7 +216,7 @@ class LoginWindow(QWidget):
         self.setStyleSheet("background: transparent;")
         self.container.setStyleSheet(f"QFrame#MainContainer {{ background-color: {COLOR_BG}; border: 2px solid {COLOR_ACCENT}; border-radius: 20px; }} {STYLE_INPUT} {STYLE_BUTTON}")
         self.title_label.setObjectName("Title")
-        self.title_label.setStyleSheet(f"color: {COLOR_ACCENT}; font-family: '{FONT_FAMILY}'; font-size: 20px; font-weight: 900; letter-spacing: 3px;")
+        self.title_label.setStyleSheet(f"color: {COLOR_ACCENT}; font-family: {FONT_STACK_UI}; font-size: 20px; font-weight: 900; letter-spacing: 3px;")
 
     def shake_feedback(self):
         self.shake_anim = QPropertyAnimation(self.container, b"pos")

@@ -25,6 +25,7 @@ from .style_config import (
     FONT_FAMILY, COLOR_BG, COLOR_FG, COLOR_ACCENT, COLOR_BUTTON, 
     STYLE_BUTTON, COLOR_PAGE_BG, COLOR_BORDER, ghost_prompt, ghost_alert, TacticalDialog
 )
+from .style_config import FONT_STACK_UI
 
 class InventoryPage(QWidget):
     def __init__(self, username, passphrase, fernet):
@@ -39,7 +40,7 @@ class InventoryPage(QWidget):
         self._is_refreshing = False 
 
         # 1. Main Layout & Styling
-        self.setStyleSheet(f"background-color: {COLOR_BG}; color: {COLOR_FG}; font-family: '{FONT_FAMILY}';")
+        self.setStyleSheet(f"background-color: {COLOR_BG}; color: {COLOR_FG}; font-family: {FONT_STACK_UI};")
         self.layout = QVBoxLayout(self)
 
         # 2. Top Bar (Search + Encryption Status Pill)

@@ -10,6 +10,7 @@ from PySide6.QtCore import QThread, Signal
 
 from Everything_else.model_registry import load_model_from_config, unload_previous_model
 from core.paths import MODELS_DIR, USER_DATA 
+from core.ui.style_config import FONT_STACK_UI
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -253,7 +254,7 @@ class MeetingWorker(QThread):
             body {{ 
                 background-color: transparent; 
                 color: #e6edf3; 
-                font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; 
+                font-family: {FONT_STACK_UI}; 
                 padding: 40px; 
                 line-height: 1.6; 
             }}

@@ -37,6 +37,7 @@ from .style_config import (
     T, COLOR_BG, COLOR_ACCENT, COLOR_BORDER, COLOR_TEXT_DIM,
     FONT_MAIN, STYLE_SCROLLBAR, STYLE_BUTTON, STYLE_INPUT, ghost_alert
 )
+from .style_config import FONT_STACK_UI
 
 from Everything_else.agents.save_agent_config import build_agent_payload, save_agent_config
 from Everything_else.agents.load_agent import load_agent
@@ -356,7 +357,7 @@ class AgentsPage(QWidget):
             QWidget {{
                 background-color: {COLOR_BG};
                 color: {T['TEXT_MAIN']};
-                font-family: '{FONT_MAIN}', sans-serif;
+                font-family: {FONT_STACK_UI};
                 font-size: 12px;
             }}
             {STYLE_SCROLLBAR}

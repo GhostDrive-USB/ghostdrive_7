@@ -95,7 +95,7 @@ import argparse
 import ctypes
 from PySide6.QtCore import Qt, QCoreApplication
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QIcon, QFont, QFontDatabase
+from PySide6.QtGui import QIcon
 
 # QtWebEngine must be initialized before the QApplication exists. chat_page
 # imports it only after sign-in, which is too late: Qt then cannot share
@@ -182,36 +182,22 @@ def print_system_info():
     except ImportError:
         print("🖥️ GhostDrive Starting...")
 
-def install_font_fallbacks():
-    """Map the Windows-only fonts the stylesheets ask for to fonts that exist.
+def log_font_report():
+    """Write the fonts the UI actually renders with to the crash log.
 
-    The UI asks for 'Segoe UI', 'Segoe UI Semibold', 'Consolas' and (on
-    non-Windows) 'Inter'. None of these ship with macOS. Qt does not crash on
-    a missing family: it falls back on its own, but the first lookup scans
-    every installed font (slow, and logged as "Populating font family
-    aliases"). Registering substitutes makes the fallback explicit and fast,
-    and the report below shows in the crash log what each name resolved to.
+    Every font choice lives in core/ui/style_config.py (a native font per
+    OS with fallbacks). This line in the log shows what Qt resolved them to
+    on the user's machine, which helps when diagnosing UI issues on macOS.
     """
-    if sys.platform == "darwin":
-        ui, mono = ["Helvetica Neue", "Helvetica", "Arial"], ["Menlo", "Monaco", "Courier New"]
-    elif sys.platform == "win32":
-        ui, mono = ["Segoe UI", "Arial"], ["Consolas", "Courier New"]
-    else:
-        ui = ["Inter", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Ubuntu"]
-        mono = ["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Ubuntu Mono"]
-
-    installed = set(QFontDatabase.families())
-    report = []
-    for wanted, candidates in (("Segoe UI", ui), ("Segoe UI Semibold", ui), ("Inter", ui),
-                               ("Consolas", mono), ("Fira Code", mono)):
-        if wanted in installed:
-            report.append(f"{wanted}=installed")
-            continue
-        subs = [c for c in candidates if c in installed]
-        if subs:
-            QFont.insertSubstitutions(wanted, subs)
-        report.append(f"{wanted}->{subs[0] if subs else 'Qt default'}")
-    print("[fonts] " + ", ".join(report), file=sys.stderr)
+    try:
+        from PySide6.QtGui import QFontInfo
+        sc = importlib.import_module("ui.style_config")
+        ui, mono = QFontInfo(sc.ui_font()), QFontInfo(sc.mono_font())
+        print(f"[fonts] ui: wanted {sc.FONT_MAIN!r} -> {ui.family()!r}; "
+              f"mono: wanted {sc.FONT_MONO!r} -> {mono.family()!r} (fixed pitch={mono.fixedPitch()})",
+              file=sys.stderr)
+    except Exception as e:
+        print(f"[fonts] report failed: {e}", file=sys.stderr)
 
 
 def run_selftest():
@@ -286,7 +272,7 @@ def main():
     if args.selftest:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         _app = QApplication(sys.argv)
-        install_font_fallbacks()
+        log_font_report()
         sys.exit(run_selftest())
 
     if getattr(sys, 'frozen', False) and sys.platform == "win32":
@@ -301,7 +287,7 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("GhostDrive")
-    install_font_fallbacks()
+    log_font_report()
 
     if os.path.exists(ICON_PATH):
         app.setWindowIcon(QIcon(ICON_PATH))

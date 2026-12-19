@@ -29,7 +29,7 @@ class GameButton(QPushButton):
                 background-color: #111;
                 border: 2px solid {self.border_color};
                 color: {self.border_color};
-                font-family: 'Segoe UI', sans-serif;
+                font-family: {style.FONT_STACK_UI};
                 font-weight: bold;
                 padding: 12px;
                 min-width: 140px;

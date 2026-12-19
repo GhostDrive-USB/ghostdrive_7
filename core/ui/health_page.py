@@ -16,6 +16,7 @@ from .style_config import (
     T, COLOR_ACCENT, COLOR_BORDER, COLOR_TEXT_DIM, COLOR_BG,
     STYLE_SECTION_TITLE, STYLE_HUD_VAL, STYLE_HUD_LBL, TacticalDialog, STYLE_SCROLLBAR, COLOR_FG
 )
+from .style_config import FONT_STACK_UI, FONT_STACK_MONO, FONT_MONO, mono_font
 from Everything_else.health_manager import load_health_data, save_health_data
 from Everything_else.health_engine import HealthEngine
 
@@ -38,7 +39,7 @@ class MacroEntryDialog(TacticalDialog): # Inherit from TacticalDialog
         macro_layout = QVBoxLayout()
         for label_text in ["PROTEIN", "CARBS", "FAT"]:
             l = QLabel(label_text)
-            l.setStyleSheet(f"color: {GOLD}; font-family: 'Consolas'; font-size: 10px; border: none; background: transparent;")
+            l.setStyleSheet(f"color: {GOLD}; font-family: {FONT_STACK_MONO}; font-size: 10px; border: none; background: transparent;")
             
             edit = QLineEdit()
             edit.setPlaceholderText("0g")
@@ -53,7 +54,7 @@ class MacroEntryDialog(TacticalDialog): # Inherit from TacticalDialog
                     border: 1px solid {LINE}; 
                     border-radius: 4px; 
                     padding: 8px; 
-                    font-family: 'Consolas'; 
+                    font-family: {FONT_STACK_MONO}; 
                     font-size: 14px;
                 }}
                 QLineEdit:focus {{ border: 1px solid {GOLD}; }}
@@ -115,7 +116,7 @@ class WeightChartSection(QFrame):
         self.plot_widget.showGrid(x=False, y=True, alpha=0.05)
         self.plot_widget.getAxis("bottom").enableAutoSIPrefix(False)
         
-        styles = {"color": COLOR_TEXT_DIM, "font-size": "10px", "font-family": "Consolas"}
+        styles = {"color": COLOR_TEXT_DIM, "font-size": "10px", "font-family": FONT_MONO}
         
         # Ultra-subtle tactical axis lines
         axis_pen = pg.mkPen(color="#30363d", width=1) 
@@ -181,7 +182,7 @@ class WeightChartSection(QFrame):
             
             eta_label = pg.TextItem(f"GOAL\n{arrival_date_str}", color=T['PROTOCOL_GOLD'], anchor=(0.5, 1.4))
             
-            goal_font = QFont("Consolas", 9)
+            goal_font = mono_font(9)
             goal_font.setBold(True)
             eta_label.setFont(goal_font)
             
@@ -255,9 +256,9 @@ class WeightHistoryDialog(TacticalDialog):
                 row.setStyleSheet(f"background: {T['BG_GLASS']}; border-radius: 4px; border-bottom: 1px solid {T['HUD_LINE']};")
                 row_layout = QHBoxLayout(row)
                 d_lbl = QLabel(date_str)
-                d_lbl.setStyleSheet(f"color: {COLOR_FG}; font-family: 'Consolas'; font-size: 11px; letter-spacing: 1px;")
+                d_lbl.setStyleSheet(f"color: {COLOR_FG}; font-family: {FONT_STACK_MONO}; font-size: 11px; letter-spacing: 1px;")
                 w_lbl = QLabel(f"{weight} LBS")
-                w_lbl.setStyleSheet(f"color: {T['PROTOCOL_GOLD']}; font-weight: bold; font-family: 'Consolas';")
+                w_lbl.setStyleSheet(f"color: {T['PROTOCOL_GOLD']}; font-weight: bold; font-family: {FONT_STACK_MONO};")
                 row_layout.addWidget(d_lbl); row_layout.addStretch(); row_layout.addWidget(w_lbl)
                 container_layout.addWidget(row)
 
@@ -354,7 +355,7 @@ class HealthPage(QWidget):
             font-size: 22px; 
             letter-spacing: 1px; 
             border: none;
-            font-family: 'Segoe UI', sans-serif;
+            font-family: {FONT_STACK_UI};
         """)
         self.main_layout.addWidget(title)
 
@@ -529,7 +530,7 @@ class HealthPage(QWidget):
         last_w = engine.get_latest_weigh_in(self.data["logs"]) 
         
         w_val = QLabel(f"{last_w} lbs" if last_w > 0 else "--- lbs")
-        w_val.setStyleSheet(f"color: {COLOR_ACCENT}; font-size: 16px; font-weight: bold; font-family: 'Consolas'; border: none;")
+        w_val.setStyleSheet(f"color: {COLOR_ACCENT}; font-size: 16px; font-weight: bold; font-family: {FONT_STACK_MONO}; border: none;")
         
         btn_style = f"""
             QPushButton {{ 
@@ -602,7 +603,7 @@ class HealthPage(QWidget):
 
         # --- Variance Display ---
         val = QLabel(delta_text)
-        val.setStyleSheet(f"color: {status_color}; font-size: 48px; font-weight: bold; font-family: 'Consolas'; border: none; background: transparent;")
+        val.setStyleSheet(f"color: {status_color}; font-size: 48px; font-weight: bold; font-family: {FONT_STACK_MONO}; border: none; background: transparent;")
         self.daily_layout.addWidget(val)
         
         sub = QLabel(sub_text)
@@ -619,7 +620,7 @@ class HealthPage(QWidget):
 
         if total_p + total_c + total_f > 0:
             macro_summary = QLabel(f"MACROS:  Protein: {total_p}g  |  Carbs: {total_c}g  |  Fats {total_f}g")
-            macro_summary.setStyleSheet(f"color: {T['PROTOCOL_GOLD']}; font-family: 'Consolas'; font-size: 11px; font-weight: bold; margin-top: 5px; border: none; background: transparent;")
+            macro_summary.setStyleSheet(f"color: {T['PROTOCOL_GOLD']}; font-family: {FONT_STACK_MONO}; font-size: 11px; font-weight: bold; margin-top: 5px; border: none; background: transparent;")
             self.daily_layout.addWidget(macro_summary)
 
         self.daily_layout.addSpacing(30)
@@ -670,7 +671,7 @@ class HealthPage(QWidget):
             edit.setStyleSheet(f"""
                 QLineEdit {{ 
                     background: {bg_color}; border: 1px solid {T['HUD_LINE']}; 
-                    color: {COLOR_ACCENT}; font-family: 'Consolas'; font-size: 14px; border-radius: 4px; 
+                    color: {COLOR_ACCENT}; font-family: {FONT_STACK_MONO}; font-size: 14px; border-radius: 4px; 
                 }}
             """)
     
@@ -688,7 +689,7 @@ class HealthPage(QWidget):
         input_grid.addWidget(create_field("WORKOUT BURN", "workout_burn", day_data.get('workout_burn', 0)), 1, 1)
         
         est_lbl = QLabel(f"EST. WEIGHT: {proj_w} LBS")
-        est_lbl.setStyleSheet(f"color: {COLOR_ACCENT}; font-size: 14px; font-weight: bold; font-family: 'Consolas'; margin-top: 10px; border: none; background: transparent;")
+        est_lbl.setStyleSheet(f"color: {COLOR_ACCENT}; font-size: 14px; font-weight: bold; font-family: {FONT_STACK_MONO}; margin-top: 10px; border: none; background: transparent;")
         input_grid.addWidget(est_lbl, 2, 1, Qt.AlignCenter)
 
         self.daily_layout.addLayout(input_grid)

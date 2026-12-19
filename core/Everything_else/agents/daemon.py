@@ -75,6 +75,15 @@ logging.info(f"Python Executable: {sys.executable}")
 logging.info(f"Script/Binary: {__file__}")
 logging.info("=" * 60)
 
+# Fonts live in core/ui/style_config.py (one place for every OS).
+try:
+    from core.ui.style_config import FONT_STACK_UI
+except Exception:
+    try:
+        from ui.style_config import FONT_STACK_UI
+    except Exception:
+        FONT_STACK_UI = "sans-serif"
+
 try:
     from PySide6.QtWidgets import (
         QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
@@ -235,7 +244,7 @@ class MultiAgentDaemonHUD(QWidget):
             QWidget { 
                 background-color: #121417; 
                 color: #E5E7EB; 
-                font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Inter", sans-serif; 
+                font-family: __FONT_STACK_UI__; 
             }
             QFrame#card { 
                 background-color: #1A1D24; 
@@ -290,7 +299,7 @@ class MultiAgentDaemonHUD(QWidget):
                 color: #F3F4F6;
                 background-color: #262B36;
             }
-        """)
+        """.replace("__FONT_STACK_UI__", FONT_STACK_UI))
 
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(16, 16, 16, 16)

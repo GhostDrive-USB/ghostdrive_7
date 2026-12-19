@@ -15,6 +15,7 @@ from .style_config import (
     T, COLOR_ACCENT, COLOR_FG, COLOR_BORDER, COLOR_TEXT_DIM,
     ghost_prompt, ghost_alert, STYLE_SCROLLBAR
 )
+from .style_config import FONT_STACK_UI, FONT_STACK_MONO, ui_font
 from core.paths import USER_DATA 
 
 class OlliePage(QWidget):
@@ -68,7 +69,7 @@ class OlliePage(QWidget):
             font-size: 22px; 
             letter-spacing: 1px; 
             border: none;
-            font-family: 'Segoe UI', sans-serif;
+            font-family: {FONT_STACK_UI};
         """)
         self.subtitle = QLabel(f"ENCRYPTED OFFLINE AI SYNTHESIS • BEST FOR MEETINGS UNDER 20 MINS")
         self.subtitle.setStyleSheet(f"color: {COLOR_TEXT_DIM}; font-size: 10px; font-weight: 600; letter-spacing: 1.5px; border: none;")
@@ -104,7 +105,7 @@ class OlliePage(QWidget):
         tel_lay.setSpacing(0)
         
         self.timer_label = QLabel("00:00:00")
-        self.timer_label.setStyleSheet(f"color: {COLOR_FG}; font-family: 'Segoe UI Semibold'; font-size: 22px; border: none;")
+        self.timer_label.setStyleSheet(f"color: {COLOR_FG}; font-family: {FONT_STACK_UI}; font-weight: 600; font-size: 22px; border: none;")
         self.timer_label.hide()
         
         self.status_label = QLabel("READY TO RECORD")
@@ -175,7 +176,7 @@ class OlliePage(QWidget):
                 border: 1px solid {COLOR_BORDER}; 
                 border-radius: 8px; 
                 color: {COLOR_FG}; 
-                font-family: 'Segoe UI', 'Arial'; 
+                font-family: {FONT_STACK_UI}; 
                 font-size: 13px;
                 padding: 25px; 
             }}
@@ -195,7 +196,7 @@ class OlliePage(QWidget):
         lay = QVBoxLayout(container)
         lay.setSpacing(2)
         lbl = QLabel(label_text)
-        lbl.setStyleSheet(f"color: {COLOR_TEXT_DIM}; font-size: 9px; font-family: 'Consolas';")
+        lbl.setStyleSheet(f"color: {COLOR_TEXT_DIM}; font-size: 9px; font-family: {FONT_STACK_MONO};")
         bar = QProgressBar()
         bar.setFixedHeight(6)
         bar.setTextVisible(False)
@@ -221,7 +222,7 @@ class OlliePage(QWidget):
         sidebar_head = QLabel("PAST SESSIONS")
         sidebar_head.setStyleSheet(f"""
             color: {COLOR_ACCENT}; font-weight: 800; font-size: 11px; 
-            font-family: 'Segoe UI', sans-serif; letter-spacing: 2px; margin-left: 5px;
+            font-family: {FONT_STACK_UI}; letter-spacing: 2px; margin-left: 5px;
         """)
     
         self.search_bar = QLineEdit()
@@ -229,7 +230,7 @@ class OlliePage(QWidget):
         self.search_bar.setStyleSheet(f"""
             QLineEdit {{
                 background: #161b22; border: 1px solid {COLOR_BORDER}; border-radius: 8px;
-                color: {COLOR_FG}; padding: 8px; font-size: 12px; font-family: 'Segoe UI', sans-serif;
+                color: {COLOR_FG}; padding: 8px; font-size: 12px; font-family: {FONT_STACK_UI};
             }}
             QLineEdit:focus {{ border: 1px solid {COLOR_ACCENT}; }}
         """)
@@ -254,7 +255,7 @@ class OlliePage(QWidget):
         self.history_list.setStyleSheet(f"""
             QTreeWidget {{ 
                 background: #0d1117; border: 1px solid {COLOR_BORDER}; border-radius: 12px; 
-                color: {COLOR_FG}; outline: none; font-family: 'Segoe UI', sans-serif;
+                color: {COLOR_FG}; outline: none; font-family: {FONT_STACK_UI};
                 font-size: 12px; padding: 5px;
             }}
             QTreeWidget::item {{ 
@@ -327,7 +328,7 @@ class OlliePage(QWidget):
             date_str = datetime.fromtimestamp(timestamp).strftime("%m/%d/%Y %I:%M %p") if timestamp else "--/--/----"
 
             item = QTreeWidgetItem([display_name, date_str])
-            item.setFont(0, QFont("Segoe UI Semibold", 10))
+            item.setFont(0, ui_font(10, QFont.Weight.DemiBold))
             item.setData(0, Qt.UserRole, r['id'])
             item.setData(0, Qt.ItemDataRole.ToolTipRole, r['name'])
             
@@ -434,9 +435,9 @@ class OlliePage(QWidget):
         time_str = f"{hours:02}:{mins:02}:{secs:02}"
         self.timer_label.setText(time_str)
         if self.recording_time % 2 == 0:
-            self.timer_label.setStyleSheet(f"color: {T['DANGER']}; font-family: 'Consolas'; font-size: 14px; font-weight: bold;")
+            self.timer_label.setStyleSheet(f"color: {T['DANGER']}; font-family: {FONT_STACK_MONO}; font-size: 14px; font-weight: bold;")
         else:
-            self.timer_label.setStyleSheet(f"color: {COLOR_FG}; font-family: 'Consolas'; font-size: 14px; font-weight: bold;")
+            self.timer_label.setStyleSheet(f"color: {COLOR_FG}; font-family: {FONT_STACK_MONO}; font-size: 14px; font-weight: bold;")
 
     def start_session(self):
         name, ok = ghost_prompt(self, "INITIALIZE PACKET", "SESSION NAME:", placeholder="Neural_Log")

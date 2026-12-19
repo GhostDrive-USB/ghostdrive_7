@@ -13,6 +13,7 @@ from .style_config import (
     T, FONT_MAIN, FONT_SIZE, STYLE_BUTTON, STYLE_INPUT,
     ghost_prompt, ghost_alert, TacticalDialog, STYLE_SCROLLBAR
 )
+from .style_config import FONT_STACK_UI
 
 class VaultPage(QWidget):
     def __init__(self, username, passphrase, fernet):
@@ -58,7 +59,7 @@ class VaultPage(QWidget):
             QListWidget::item {{
                 padding: 16px;
                 border-bottom: 1px solid {T['BORDER']};
-                font-family: '{FONT_MAIN}';
+                font-family: {FONT_STACK_UI};
             }}
             QListWidget::item:selected {{
                 background-color: {T['ACCENT_GLOW']};
