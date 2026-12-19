@@ -1,15 +1,45 @@
-﻿PySide6
-beautifulsoup4
-cryptography
-python-docx
-llama-cpp-python
-numpy
-pypdf
-pyqtgraph
-requests
-scipy
-sounddevice
-torch
-openai-whisper
-PyYAML
-psutil
+﻿# GhostDrive dependencies: Python 3.12, one file for GhostDrive, GhostDriveAgents and the build.
+#
+#   pip install -r requirements.txt
+#
+# CI installs llama-cpp-python FIRST, from source, with portable CPU flags
+# (see .github/workflows/build.yml). Keep the version below identical to the
+# one CI builds, or pip will replace that build with a default one.
+#
+# Do NOT install the PyPI package named "whisper" (Graphite's database
+# library): it uses the same import name as openai-whisper and replaces it.
+
+# CPU-only PyTorch (the default Linux/Windows wheel is the multi-GB CUDA build).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# --- GUI (GhostDrive and GhostDriveAgents) ---------------------------------
+# 6.7 is the last Qt line that runs on macOS 11; 6.8+ needs macOS 12.
+PySide6==6.7.3
+
+# --- Local AI engine (GhostDrive and GhostDriveAgents) ---------------------
+llama-cpp-python==0.3.38
+
+# --- Shared by app and agents ----------------------------------------------
+cryptography>=42,<47
+requests>=2.31,<3
+beautifulsoup4>=4.12,<5
+pypdf>=4.0,<7
+python-docx>=1.1,<2
+PyYAML>=6.0.1,<7
+psutil>=5.9,<8
+
+# --- GhostDrive only (speech, audio, charts) --------------------------------
+# PyTorch stopped publishing Intel-Mac wheels after 2.2.2, and 2.2.2 was
+# compiled against NumPy 1.x, so Intel Macs need numpy<2.
+torch==2.2.2; sys_platform == "darwin" and platform_machine == "x86_64"
+torch==2.8.0; sys_platform != "darwin" or platform_machine != "x86_64"
+numpy>=1.26,<2; sys_platform == "darwin" and platform_machine == "x86_64"
+numpy>=1.26,<2.5; sys_platform != "darwin" or platform_machine != "x86_64"
+openai-whisper==20250625
+scipy>=1.11,<2
+sounddevice>=0.4.6,<0.6
+pyqtgraph>=0.13.7,<0.15
+
+# --- Build tools --------------------------------------------------------------
+pyinstaller==6.18.0
+pyinstaller-hooks-contrib>=2025.1

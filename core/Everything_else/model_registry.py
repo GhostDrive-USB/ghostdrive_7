@@ -60,13 +60,43 @@ def setup_sovereign_dlls():
 setup_sovereign_dlls()
 
 # 3. NOW PERFORM THE IMPORT
+# Never sys.exit() here: this module is imported by the main window right
+# after sign-in, and in a windowed build exiting looks like a silent crash.
+# Keep the error and report it when the user actually asks for a model.
+def _running_under_rosetta():
+    """True when the Intel macOS build runs on an Apple Silicon Mac."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        libc = ctypes.CDLL("/usr/lib/libc.dylib")
+        val = ctypes.c_int(0)
+        size = ctypes.c_size_t(ctypes.sizeof(val))
+        if libc.sysctlbyname(b"sysctl.proc_translated", ctypes.byref(val), ctypes.byref(size), None, 0) == 0:
+            return val.value == 1
+    except Exception:
+        pass
+    return False
+
+
+ENGINE_IMPORT_ERROR = None
 try:
+    if _running_under_rosetta():
+        # Rosetta 2 does not run the AVX code in the Intel llama.cpp build,
+        # so the first chat would crash the app with "illegal instruction".
+        raise RuntimeError("This is the Intel (x86_64) build running on an Apple Silicon Mac. "
+                           "Install the Apple Silicon version of GhostDrive to use local AI.")
     from llama_cpp import Llama
     from llama_cpp.llama_chat_format import MoondreamChatHandler
 except Exception as e:
-    print(f"[FATAL] ENGINE IMPORT ERROR: {e}")
-    time.sleep(5)
-    sys.exit(1)
+    import traceback as _tb
+    ENGINE_IMPORT_ERROR = f"{type(e).__name__}: {e}"
+    print(f"[FATAL] ENGINE IMPORT ERROR: {ENGINE_IMPORT_ERROR}\n{_tb.format_exc()}", file=sys.stderr)
+    Llama = None
+    MoondreamChatHandler = None
+
+
+class EngineUnavailableError(RuntimeError):
+    """The llama.cpp native library could not be loaded on this machine."""
 
 
 # --- 1. CORE UTILITIES ---
@@ -181,6 +211,12 @@ class ModelNotInstalledError(FileNotFoundError):
 
 def load_model_from_config(model_id):
     global ACTIVE_LLM, ACTIVE_MODEL_ID
+
+    if ENGINE_IMPORT_ERROR is not None:
+        raise EngineUnavailableError(
+            "The local AI engine (llama.cpp) could not be loaded on this computer: "
+            f"{ENGINE_IMPORT_ERROR}"
+        )
 
     config = get_model_config(model_id)
     clip_path = config.get("clip_path")

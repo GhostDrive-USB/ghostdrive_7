@@ -18,7 +18,7 @@ from .style_config import (
 from core.paths import MODELS_DIR
 from core.Everything_else.command_checker import check_for_commands
 from core.Everything_else.jynx_operator_ui import execute_command, get_random_prompt, soul_vent, soul_vent_summon
-from core.Everything_else.model_registry import ModelNotInstalledError, load_model_from_config, get_model_config, get_all_model_configs, get_visual_description, unload_previous_model, sync_unregistered_models
+from core.Everything_else.model_registry import ModelNotInstalledError, EngineUnavailableError, load_model_from_config, get_model_config, get_all_model_configs, get_visual_description, unload_previous_model, sync_unregistered_models
 from core.Everything_else.ai_council import run_council_streaming
 from core.Everything_else.chat_manager import ChatLogManager
 from core.Everything_else.encryption_engine import GhostEngine
@@ -773,6 +773,11 @@ class ChatPage(QWidget):
                 )
                 self.chat_history_data.pop()  # this prompt never got an answer
                 self.status_label.setText("● AI ENGINE ONLINE")
+                return
+            except EngineUnavailableError as e:
+                self.append_message("SYSTEM", f"AI ENGINE UNAVAILABLE: {html.escape(str(e))}")
+                self.chat_history_data.pop()
+                self.status_label.setText("● AI ENGINE OFFLINE")
                 return
 
             self.current_model_name = selected_mode_text  # <-- Save current model name
