@@ -1,7 +1,8 @@
 # [style_config.py]
 
 import os
-from PySide6.QtGui import QIcon
+import sys
+from PySide6.QtGui import QIcon, QFont, QFontDatabase
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QFrame, QLineEdit, QTextEdit, QHBoxLayout, QPushButton
 from PySide6.QtCore import Qt, QPoint
 
@@ -9,9 +10,60 @@ from PySide6.QtCore import Qt, QPoint
 CURRENT_THEME = "GHOST_DARK"
 
 
+# --- CROSS-PLATFORM FONTS ---
+# Each OS gets a font it ships with, listed FIRST. Qt (6.x) tries the
+# names in order. When a name is missing, Qt scans every installed font
+# to find a replacement, which is slow. So the native font must come
+# before any font that might not be installed.
+#
+#   Windows: Segoe UI / Consolas (in every Windows 10 and 11 install)
+#   macOS:   Helvetica Neue / Menlo (in every macOS since 10.x)
+#   Linux:   "sans-serif" / "monospace" are fontconfig aliases that every
+#            distro maps to its own default (DejaVu, Noto, Ubuntu, ...)
+if sys.platform == "win32":
+    FONT_MAIN, FONT_MONO = "Segoe UI", "Consolas"
+    _UI_FALLBACKS, _MONO_FALLBACKS = ["Arial"], ["Courier New"]
+elif sys.platform == "darwin":
+    FONT_MAIN, FONT_MONO = "Helvetica Neue", "Menlo"
+    _UI_FALLBACKS, _MONO_FALLBACKS = ["Helvetica", "Arial"], ["Monaco", "Courier New"]
+else:
+    FONT_MAIN, FONT_MONO = "sans-serif", "monospace"
+    _UI_FALLBACKS = ["DejaVu Sans", "Noto Sans", "Liberation Sans"]
+    _MONO_FALLBACKS = ["DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono"]
+
+
+def _css_stack(primary, fallbacks, generic):
+    names = [n for n in [primary] + fallbacks if n != generic]
+    return ", ".join(f"'{n}'" for n in names) + f", {generic}"
+
+
+# Full CSS font-family values for stylesheets in this file.
+FONT_STACK_UI = _css_stack(FONT_MAIN, _UI_FALLBACKS, "sans-serif")
+FONT_STACK_MONO = _css_stack(FONT_MONO, _MONO_FALLBACKS, "monospace")
+
+
+def ui_font(point_size=10, weight=QFont.Weight.Normal):
+    """QFont for code that builds fonts directly (QFont("Segoe UI") is Windows-only)."""
+    font = QFont()
+    font.setFamilies([FONT_MAIN] + _UI_FALLBACKS)
+    font.setPointSize(point_size)
+    font.setWeight(weight)
+    return font
+
+
+def mono_font(point_size=10, weight=QFont.Weight.Normal):
+    """The OS's fixed-width font. Use this instead of QFont("Consolas", ...)."""
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    # Prefer the nicer per-OS font; the OS fixed font stays as the final fallback.
+    font.setFamilies([FONT_MONO] + _MONO_FALLBACKS + [font.family()])
+    font.setPointSize(point_size)
+    font.setWeight(weight)
+    return font
+
+
 STYLE_PLAY_BY_PLAY = (
     "color: {color}; "
-    "font-family: 'Segoe UI', sans-serif; "
+    "font-family: " + FONT_STACK_UI + "; "
     "font-size: 13px; "
     "font-weight: 500; "
     "line-height: 1.4; "
@@ -55,8 +107,7 @@ COLOR_HIGHLIGHT = T['BG_HOVER']
 COLOR_BORDER = T['BORDER']
 COLOR_PROTOCOL = T['ACCENT_SOLID'] 
 COLOR_PAGE_BG = T['BG_PANEL']
-FONT_MAIN = "Segoe UI" if os.name == "nt" else "Inter"
-FONT_FAMILY = FONT_MAIN
+FONT_FAMILY = FONT_MAIN  # FONT_MAIN is chosen per OS at the top of this file
 FONT_SIZE = 14
 COLOR_CARD_DARK = "#0d1117"
 COLOR_CARD_MED = "#1c2833"
@@ -65,9 +116,9 @@ COLOR_MANUAL_BORDER = T['BORDER']
 
 # --- RESTORED STYLE STRINGS ---
 STYLE_SECTION_TITLE = f"color: {COLOR_ACCENT}; font-size: 14px; font-weight: 800; letter-spacing: 2px; border: none;"
-STYLE_HUD_VAL = f"color: {COLOR_ACCENT}; font-size: 18px; font-weight: bold; font-family: 'Consolas'; border: none;"
+STYLE_HUD_VAL = f"color: {COLOR_ACCENT}; font-size: 18px; font-weight: bold; font-family: {FONT_STACK_MONO}; border: none;"
 STYLE_HUD_LBL = f"color: {COLOR_TEXT_DIM}; font-size: 10px; border: none; font-weight: bold;"
-STYLE_LABEL = f"color: {COLOR_FG}; font-family: '{FONT_MAIN}'; font-size: 14px;"
+STYLE_LABEL = f"color: {COLOR_FG}; font-family: {FONT_STACK_UI}; font-size: 14px;"
 
 STYLE_HEURISTIC_INPUT = f"""
     QLineEdit {{
@@ -197,7 +248,7 @@ class TacticalDialog(QDialog):
         LINE = T['HUD_LINE']
         
         # 1. REMOVE the setStyleSheet from 'self' to avoid the double-border/background ghosting
-        # self.setStyleSheet(f"color: {GOLD}; font-family: 'Consolas';") 
+        # self.setStyleSheet(f"color: {GOLD}; font-family: {FONT_STACK_MONO};") 
 
         # 2. Main Dialog Layout needs 0 margins so the QFrame is the only visible border
         self.dialog_layout = QVBoxLayout(self)
@@ -217,7 +268,7 @@ class TacticalDialog(QDialog):
                 color: {GOLD}; 
                 background: transparent; 
                 border: none; 
-                font-family: 'Consolas';
+                font-family: {FONT_STACK_MONO};
             }}
             QLineEdit, QTextEdit {{ 
                 background: #000000; 
@@ -225,7 +276,7 @@ class TacticalDialog(QDialog):
                 border: 1px solid {LINE}; 
                 border-radius: 4px; 
                 padding: 10px; 
-                font-family: 'Consolas';
+                font-family: {FONT_STACK_MONO};
             }}
             QPushButton {{ 
                 background: rgba(255, 176, 0, 0.1); 
@@ -234,7 +285,7 @@ class TacticalDialog(QDialog):
                 padding: 8px; 
                 font-weight: bold; 
                 border-radius: 4px; 
-                font-family: 'Consolas';
+                font-family: {FONT_STACK_MONO};
             }}
             QPushButton:hover {{ 
                 background: rgba(255, 176, 0, 0.25); 
@@ -316,7 +367,7 @@ def ghost_prompt(parent, title, label, placeholder="...", password=False, multil
 
 def get_master_stylesheet():
     return f"""
-    * {{ font-family: '{FONT_MAIN}', sans-serif; color: {COLOR_FG}; outline: none; }}
+    * {{ font-family: {FONT_STACK_UI}; color: {COLOR_FG}; outline: none; }}
     QMainWindow, .QWidget {{ background-color: {COLOR_BG}; }}
     QFrame#Sidebar {{ background-color: {COLOR_BUTTON}; border-right: 1px solid {COLOR_BORDER}; }}
     QLabel#LogoLabel {{ color: {COLOR_ACCENT}; font-size: 18px; font-weight: 900; letter-spacing: 2px; background: transparent; padding: 30px 10px 15px 20px; }}
