@@ -165,6 +165,12 @@ jobs:
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
+      - name: Verify Linux x64 executables
+        run: |
+          for executable in dist/GhostDrive/GhostDrive dist/GhostDriveAgents/GhostDriveAgents; do
+            readelf -h "$executable" | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64$'
+          done
+
       - name: Compress
         run: |
           tar -czvf GhostDrive-Linux-x64.tar.gz -C dist GhostDrive
@@ -206,6 +212,12 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
+
+      - name: Verify Linux ARM64 executables
+        run: |
+          for executable in dist/GhostDrive/GhostDrive dist/GhostDriveAgents/GhostDriveAgents; do
+            readelf -h "$executable" | grep -Eq 'Machine:[[:space:]]+AArch64$'
+          done
 
       - name: Compress
         run: |
