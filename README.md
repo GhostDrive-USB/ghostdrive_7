@@ -53,6 +53,21 @@ pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-c
 
 The first login with a new username creates that user's vault.
 
+### Linux binaries
+
+Linux binaries are architecture-specific. Run `uname -m`: use the
+`GhostDrive-Linux-x64` workflow artifact for `x86_64` (including x86_64
+Fedora), or `GhostDrive-Linux-ARM64` for `aarch64`. An ARM64 executable cannot
+run natively on x86_64. Download the matching artifact from a successful
+**Build GhostDrive & Agents** workflow run and extract its `.tar.gz` archive.
+
+To replace a mismatched binary on a USB drive, back up the drive first. Replace
+the entire existing application directory containing the `GhostDrive` executable
+with the extracted `GhostDrive` directory, keeping the same directory name and
+location. Do not replace or delete the drive's separate `core` data directory.
+Keep the old application directory in the backup. The executable and its
+`_internal` libraries must come from the same build.
+
 ### Models
 
 Model weights are **not** included in the repo. The app opens without them, but the Chat, Council, Coding and Ollie features need GGUF files in:
