@@ -2,6 +2,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -12,8 +13,8 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "buil
 
 
 @pytest.mark.skipif(
-    not shutil.which("bash") or not shutil.which("readelf"),
-    reason="Linux build checks require bash and readelf",
+    not sys.platform.startswith("linux") or not shutil.which("bash") or not shutil.which("readelf"),
+    reason="Linux build checks require Linux with bash and readelf",
 )
 @pytest.mark.parametrize(
     "label,expected,other",
@@ -39,7 +40,7 @@ def test_linux_artifact_architecture_check(tmp_path, label, expected, other, wro
         ))
 
     result = subprocess.run(
-        ["bash", "-eo", "pipefail", "-c", textwrap.dedent(match.group(1))],
+        [shutil.which("bash"), "-eo", "pipefail", "-c", textwrap.dedent(match.group(1))],
         cwd=tmp_path,
         capture_output=True,
         text=True,
