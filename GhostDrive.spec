@@ -39,10 +39,8 @@ a = Analysis(
     hiddenimports=[
         'core.identity',
         'core.matchmaker',
-        'core.network_manager',
         'core.network_protocols',
         'core.paths',
-        'core.peers_manager',
         'core.platform_utils',
         'core.system_protocols',
         'core.ui.agents_page',
@@ -58,7 +56,6 @@ a = Analysis(
         'core.ui.profile_page',
         'core.ui.project_page',
         'core.ui.style_config',
-        'core.ui.sync_page',
         'core.ui.vault_page',
         'core.Everything_else.ai_council',
         'core.Everything_else.bvz_game',

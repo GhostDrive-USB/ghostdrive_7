@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import struct
@@ -17,14 +18,15 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "buil
     reason="Linux build checks require Linux with bash and readelf",
 )
 @pytest.mark.parametrize(
-    "label,expected,other",
-    [("x64", 62, 183), ("ARM64", 183, 62)],
+    "elf_machine,expected,other",
+    [("Advanced Micro Devices X86-64", 62, 183), ("AArch64", 183, 62)],
 )
 @pytest.mark.parametrize("wrong_executable", [None, "GhostDrive", "GhostDriveAgents"])
-def test_linux_artifact_architecture_check(tmp_path, label, expected, other, wrong_executable):
+def test_linux_artifact_architecture_check(tmp_path, elf_machine, expected, other, wrong_executable):
     workflow = WORKFLOW.read_text()
+    assert f"elf_machine: {elf_machine}\n" in workflow
     match = re.search(
-        rf"      - name: Verify Linux {label} executables\n"
+        r"      - name: Verify Linux executable architecture\n(?:        (?!run:).*\n)+"
         r"        run: \|\n((?:          .*\n)+)",
         workflow,
     )
@@ -42,6 +44,7 @@ def test_linux_artifact_architecture_check(tmp_path, label, expected, other, wro
     result = subprocess.run(
         [shutil.which("bash"), "-eo", "pipefail", "-c", textwrap.dedent(match.group(1))],
         cwd=tmp_path,
+        env={**os.environ, "ELF_MACHINE": elf_machine},
         capture_output=True,
         text=True,
     )

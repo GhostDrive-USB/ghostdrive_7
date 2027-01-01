@@ -1,5 +1,6 @@
 # What the test suite and linters need. Deliberately excludes requirements.txt,
 # which pulls in torch, llama-cpp-python and whisper (several GB).
+actionlint-py>=1.7
 cryptography
 psutil
 pytest>=8,<10

@@ -1,15 +1,28 @@
 name: Build GhostDrive
 
-# Every push builds, packages and smoke-tests GhostDrive on Windows, macOS and
-# Linux. Each package is extracted into a fresh folder and started with
+# Builds, packages and smoke-tests GhostDrive on Windows, macOS and
+# Linux: on main, weekly (most dependencies aren't pinned, so they can break
+# without a commit here), and on pull requests that touch packaging. Each package is extracted into a fresh folder and started with
 # --self-test in a stripped environment, so a build that would fail on a
 # user's machine (e.g. "Failed to load Python DLL") fails here instead.
 # Pushing a v* tag also publishes the packages as a GitHub release.
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+      - packaging/**
+      - '*.spec'
+      - requirements.txt
+      - requirements-build.txt
+      - main.py
+      - core/paths.py
+      - core/selftest.py
+  schedule:
+    - cron: '17 6 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -43,9 +56,11 @@ jobs:
           # Raspberry Pi OS Bookworm and other older distributions.
           - target: Linux-x64
             runner: ubuntu-22.04
+            elf_machine: Advanced Micro Devices X86-64
             cmake_args: -DGGML_NATIVE=off
           - target: Linux-ARM64
             runner: ubuntu-22.04-arm
+            elf_machine: AArch64
             cmake_args: -DGGML_NATIVE=off
 
     env:
@@ -59,15 +74,19 @@ jobs:
         shell: bash
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
-          # pip's own download cache (torch, PySide6 and the rest). Keyed on
-          # requirements.txt only, so workflow edits don't throw it away.
-          cache-dependency-path: requirements.txt
+          # pip's own download cache (torch, PySide6 and the rest). Not keyed on
+          # this file, so workflow edits don't throw it away.
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
 
       - name: Use every CPU core
         run: |
@@ -87,13 +106,14 @@ jobs:
 
       # Compiling llama.cpp is the slowest step, so the built wheel is cached.
       # The key includes the target, its cmake flags and the llama-cpp-python
-      # version, so a new release or a flag change triggers a fresh build.
+      # version, so a version bump or a flag change triggers a fresh build.
       - name: Resolve llama-cpp-python version
         id: llama
         env:
           CMAKE_ARGS: ${{ matrix.cmake_args }}
         run: |
-          version=$(python -c "import json, urllib.request; print(json.load(urllib.request.urlopen('https://pypi.org/pypi/llama-cpp-python/json'))['info']['version'])")
+          version=$(sed -n 's/^llama-cpp-python==//p' requirements-build.txt | tr -d '\r')
+          test -n "$version"
           flags=$(python -c "import hashlib, os; print(hashlib.sha256(os.environ['CMAKE_ARGS'].encode()).hexdigest()[:12])")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
@@ -101,7 +121,7 @@ jobs:
 
       - name: Restore llama-cpp-python wheel
         id: llama-cache
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: wheels
           key: llama-wheel-v1-${{ matrix.target }}-py3.12-${{ steps.llama.outputs.version }}-${{ steps.llama.outputs.flags }}
@@ -133,7 +153,9 @@ jobs:
             "llama-cpp-python==${{ steps.llama.outputs.version }}"
           pip install --only-binary=:all: llvmlite numba || true
           pip install -r requirements.txt
-          pip install pyinstaller pytest
+          pip install -r requirements-build.txt pytest
+          # Recorded so a release can be traced back to exactly what went into it
+          pip freeze > "dependencies-${{ matrix.target }}.txt"
 
       - name: Check native libraries load
         run: python -c "import llama_cpp, torch, whisper, PySide6.QtWidgets; print('llama_cpp', llama_cpp.__version__, '| torch', torch.__version__)"
@@ -172,19 +194,30 @@ jobs:
           done
           exit $status
 
+      - name: Verify Linux executable architecture
+        if: runner.os == 'Linux'
+        env:
+          ELF_MACHINE: ${{ matrix.elf_machine }}
+        run: |
+          for executable in dist/GhostDrive/GhostDrive dist/GhostDriveAgents/GhostDriveAgents; do
+            readelf -h "$executable" | grep -E "Machine:[[:space:]]+${ELF_MACHINE}\$"
+          done
+
       - name: Package
         id: package
         run: python packaging/package.py --target "${{ matrix.target }}"
 
       - name: Smoke-test the package
-        run: python packaging/smoke_test.py --archive "${{ steps.package.outputs.archive }}"
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: python packaging/smoke_test.py --archive "$ARCHIVE"
 
       - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install innosetup --no-progress -y
-          $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0-dev+$("${{ github.sha }}".Substring(0,7))" }
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0-dev+$($env:GITHUB_SHA.Substring(0,7))" }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DStageDir=$PWD\release\GhostDrive" "/O$PWD\release" packaging\windows\GhostDrive.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -201,12 +234,13 @@ jobs:
           if ($u.ExitCode -ne 0) { throw "uninstaller exited with $($u.ExitCode)" }
 
       - name: Upload package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: GhostDrive-${{ matrix.target }}
           path: |
             release/GhostDrive-${{ matrix.target }}.*
             release/GhostDrive-Setup.exe
+            dependencies-${{ matrix.target }}.txt
           if-no-files-found: error
           # Per-commit builds are large; keep them two weeks. Tagged builds also go to the release.
           retention-days: 14
@@ -215,22 +249,59 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      contents: write
+      contents: write       # create the release
+      id-token: write       # sign the provenance attestation
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main. Releases must come from merged code."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: assets
+          pattern: GhostDrive-*
           merge-multiple: true
 
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Collect files and write checksums
+        working-directory: assets
         run: |
-          ls -lh assets
-          gh release create "${{ github.ref_name }}" assets/* \
-            --repo "${{ github.repository }}" \
-            --title "GhostDrive ${{ github.ref_name }}" \
-            --generate-notes
+          # upload-artifact keeps the release/ folder because its paths differ
+          find . -mindepth 2 -type f -exec mv -n {} . \;
+          find . -mindepth 1 -type d -empty -delete
+          for name in Windows-x64.zip macOS-AppleSilicon.zip macOS-Intel.zip Linux-x64.tar.gz Linux-ARM64.tar.gz; do
+            test -f "GhostDrive-$name"
+          done
+          test -f GhostDrive-Setup.exe
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: assets/SHA256SUMS.txt
+
+      - name: Create GitHub release
+        run: |
+          prerelease=()
+          # v1.2.0-rc1 and similar
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --verify-tag \
+            --title "GhostDrive $GITHUB_REF_NAME" \
+            --generate-notes "${prerelease[@]}"
