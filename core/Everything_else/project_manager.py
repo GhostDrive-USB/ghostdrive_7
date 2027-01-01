@@ -7,6 +7,7 @@ from cryptography.fernet import Fernet
 
 # Import the base GPS coordinates from core.paths
 from core.paths import EVERYTHING_ELSE
+from core.storage import save_encrypted
 
 def get_user_project_dir(username):
     """Returns the path to a specific user's project folder anchored in Everything_else."""
@@ -63,10 +64,7 @@ def save_project_file(username, data, fernet: Fernet):
         filepath = os.path.join(user_dir, filename)
         
         # 2. Encrypt the data (The 'project' name is now hidden inside the encryption)
-        encrypted = fernet.encrypt(json.dumps(data, indent=2).encode("utf-8"))
-        
-        with open(filepath, "wb") as f:
-            f.write(encrypted)
+        save_encrypted(filepath, fernet, json.dumps(data, indent=2).encode("utf-8"))
         return True
     except Exception as e:
         print(f"[ERROR] Failed to save project for {username}: {e}")

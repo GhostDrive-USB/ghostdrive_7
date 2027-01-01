@@ -5,6 +5,7 @@ import csv
 import json
 from cryptography.fernet import Fernet
 from core.paths import EVERYTHING_ELSE, INVENTORY_DIR
+from core.storage import save_encrypted
 
 # Alias INVENTORY_BASE to INVENTORY_DIR from paths.py for 100% sync
 INVENTORY_BASE = INVENTORY_DIR
@@ -73,9 +74,7 @@ def save_inventory(username, payload, fernet: Fernet, sheet_name="inventory"):
     filepath = get_inventory_path(username, sheet_name)
     
     try:
-        encrypted = fernet.encrypt(json.dumps(payload, indent=2).encode("utf-8"))
-        with open(filepath, "wb") as f:
-            f.write(encrypted)
+        save_encrypted(filepath, fernet, json.dumps(payload, indent=2).encode("utf-8"))
         return True
     except Exception as e:
         print(f"[ERROR] Failed to save inventory {sheet_name}: {e}")
@@ -113,7 +112,8 @@ def import_inventory_from_csv(username, fernet: Fernet, target_payload, sheet_na
 
         target_payload["schema"] = detected_schema
         target_payload["data"] = new_data
-        save_inventory(username, target_payload, fernet, sheet_name)
+        if not save_inventory(username, target_payload, fernet, sheet_name):
+            return False, "Could not save the imported sheet."
         return True, len(new_data)
     except Exception as e:
         return False, str(e)

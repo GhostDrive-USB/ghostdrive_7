@@ -269,7 +269,7 @@ class GhostDriveMainWindow(QMainWindow):
             free_gb = free / (1024**3)
             self.storage_bar.setValue(percent_used)
             self.storage_info.setText(f"CAPACITY: {free_gb:.1f} GB SECURE")
-        except:
+        except Exception:
             self.storage_info.setText("CAPACITY: ERROR")
 
     def handle_nav_click(self):

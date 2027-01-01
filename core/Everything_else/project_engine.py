@@ -209,17 +209,6 @@ class ProjectEngine:
         return False
 
 
-    def move_task(self, task_id, goal_id, new_status):
-        """Moves a task to a different status within a goal."""
-        if not self.active_project: return False
-        
-        task = self._find_task(task_id)
-        if task:
-            task['status'] = new_status
-            return self.save()
-        return False
-
-
     def update_task_status(self, task_id, new_status):
         """Updates the status of a task by searching through all goals."""
         if not self.active_project: return False

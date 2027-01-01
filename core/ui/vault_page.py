@@ -1,6 +1,6 @@
 # [vault_page.py]
 
-import random
+import secrets
 import string
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QPushButton, QLineEdit, QLabel,
@@ -104,87 +104,6 @@ class VaultPage(QWidget):
         for name in filtered:
             self.secret_list.addItem(name)
 
-
-    def show_secret_popup(self, item):
-        """Re-styled to use the TacticalDialog container for consistency"""
-        secret_name = item.text()
-        data = self.secrets.get(secret_name, {})
-        u_val = data.get("username", "N/A") if isinstance(data, dict) else "[Legacy]"
-        p_val = data.get("password", "N/A") if isinstance(data, dict) else str(data)
-
-        # Using TacticalDialog as a base to keep the frame, gold border, and scanlines
-        dialog = TacticalDialog(self, title=f"DECRYPTED: {secret_name}", label="CREDENTIALS")
-        dialog.input_field.hide() # Hide default single input
-        
-        # Create the view layout
-        view_layout = QVBoxLayout()
-        
-        u_field = QLineEdit(u_val)
-        u_field.setReadOnly(True)
-        u_field.setStyleSheet(STYLE_INPUT)
-        
-        p_field = QLineEdit(p_val)
-        p_field.setEchoMode(QLineEdit.Password)
-        p_field.setReadOnly(True)
-        p_field.setStyleSheet(STYLE_INPUT)
-        
-        h_buttons = QHBoxLayout()
-        show_btn = QPushButton("Show Password")
-        show_btn.setStyleSheet(STYLE_BUTTON)
-        copy_btn = QPushButton("Copy")
-        copy_btn.setStyleSheet(STYLE_BUTTON)
-        
-        def toggle():
-            is_pass = p_field.echoMode() == QLineEdit.Password
-            p_field.setEchoMode(QLineEdit.Normal if is_pass else QLineEdit.Password)
-            show_btn.setText("Hide Password" if is_pass else "Show Password")
-            
-        show_btn.clicked.connect(toggle)
-        copy_btn.clicked.connect(lambda: QApplication.clipboard().setText(p_field.text()))
-        
-        h_buttons.addWidget(show_btn)
-        h_buttons.addWidget(copy_btn)
-        
-        view_layout.addWidget(QLabel("USERNAME"))
-        view_layout.addWidget(u_field)
-        view_layout.addWidget(QLabel("PASSWORD"))
-        view_layout.addWidget(p_field)
-        view_layout.addLayout(h_buttons)
-        
-        # Inject into tactical frame
-        dialog.container.layout().insertLayout(3, view_layout)
-        dialog.confirm_btn.setText("DONE")
-        dialog.cancel_btn.hide() # Only need one button to close
-        
-        dialog.exec()
-
-    def _tactical_entry_dialog(self, title, u_val="", p_val=""):
-        """The missing engine for your Add/Edit functions"""
-        dialog = TacticalDialog(self, title=title, label="USER & PASSWORD")
-        dialog.input_field.hide()
-        
-        form_layout = QVBoxLayout()
-        
-        u_input = QLineEdit(u_val)
-        u_input.setPlaceholderText("Username...")
-        u_input.setStyleSheet(dialog.input_field.styleSheet())
-        
-        p_input = QLineEdit(p_val)
-        p_input.setPlaceholderText("Password...")
-        p_input.setStyleSheet(dialog.input_field.styleSheet())
-        
-        gen_btn = QPushButton("SUGGEST STRONG")
-        gen_btn.clicked.connect(lambda: p_input.setText(self.generate_password_suggestion()))
-        
-        form_layout.addWidget(u_input)
-        form_layout.addWidget(p_input)
-        form_layout.addWidget(gen_btn)
-        
-        dialog.container.layout().insertLayout(3, form_layout)
-        
-        if dialog.exec() == QDialog.Accepted:
-            return {'u': u_input.text(), 'p': p_input.text()}
-        return None
 
     def show_secret_popup(self, item):
         """Re-styled to use Tactical Gold accents for internal buttons"""
@@ -319,7 +238,6 @@ class VaultPage(QWidget):
         data = self._tactical_entry_dialog(f"EDIT: {old_name}", u_init, p_init)
         if data:
             try:
-                delete_secret(self.username, self.passphrase, old_name)
                 add_secret(self.username, self.passphrase, old_name, data['u'], data['p'])
                 self.refresh_vault()
             except Exception as e:
@@ -339,4 +257,4 @@ class VaultPage(QWidget):
 
     def generate_password_suggestion(self) -> str:
         chars = string.ascii_letters + string.digits + "!@#$%^&*"
-        return ''.join(random.choices(chars, k=random.randint(14, 18)))
+        return ''.join(secrets.choice(chars) for _ in range(14 + secrets.randbelow(5)))

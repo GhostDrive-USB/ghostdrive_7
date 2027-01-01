@@ -52,7 +52,7 @@ def run_update_protocol():
     if os.path.exists(FAIL_LOG):
         try:
             with open(FAIL_LOG, 'r') as f: error_count = int(f.read().strip())
-        except: error_count = 0
+        except Exception: error_count = 0
 
     if error_count >= 3:
         return "⚠️ Update protocol deferred: Multiple failure lock."
@@ -70,7 +70,7 @@ def run_update_protocol():
             return "✅ System is already running the latest protocol."
 
         z_url = f'https://drive.google.com/uc?export=download&id={PAYLOAD_ID}'
-        r = requests.get(z_url, stream=True)
+        r = requests.get(z_url, stream=True, timeout=20)
         r.raise_for_status()
         
         tmp_zip = ".tmp_payload.zip"
@@ -290,7 +290,7 @@ def get_random_prompt():
         return "What do I need to let go of today?"
 
 def soul_vent(filename=None, entry=None, passphrase=None, chosen_prompt=None):
-    from filecrypt import get_fernet, encrypt_file
+    from filecrypt import get_fernet, encrypt_bytes
     if not chosen_prompt: chosen_prompt = "Journal Entry"
     if filename:
         filename = f"{filename}.txt" if not filename.endswith(".txt") else filename
@@ -298,19 +298,19 @@ def soul_vent(filename=None, entry=None, passphrase=None, chosen_prompt=None):
         timestamp = datetime.datetime.now().strftime("%d%b%Y_%I%M%p")
         filename = f"{timestamp}.txt"
     file_path = os.path.join(JOURNAL_DIR, filename)
-    try:
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(f"Prompt: {chosen_prompt}\n\n")
-            f.write(entry.strip() + "\n")
-    except Exception as e:
-        return f"❌ Failed to write journal file: {e}"
+    text = f"Prompt: {chosen_prompt}\n\n{entry.strip()}\n"
     if passphrase:
         try:
-            fernet = get_fernet(passphrase)
-            encrypt_file(file_path, fernet)
+            # Encrypt in memory: deleted plaintext can be recovered from a USB drive
+            encrypt_bytes(text.encode("utf-8"), file_path + ".enc", get_fernet(passphrase))
             return "✅ Soul vent written and encrypted."
         except Exception as e:
             return f"❌ Encryption failed: {e}"
+    try:
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(text)
+    except Exception as e:
+        return f"❌ Failed to write journal file: {e}"
     return "⚠️ No passphrase provided — file left unencrypted."
 
 def soul_vent_summon(passphrase):
@@ -325,7 +325,7 @@ def soul_vent_summon(passphrase):
             try:
                 decrypted = decrypt_file(enc_path, fernet)
                 decrypted_map[filename] = decrypted
-            except: continue
+            except Exception: continue
     if not decrypted_map:
         return [], "🪦 No decryptable journal entries found."
     return list(decrypted_map.keys()), decrypted_map
@@ -435,7 +435,7 @@ def run_trace_wipe():
                             # We only target files likely related to GhostDrive previews/logs
                             if any(ext in f.lower() for ext in ['.tmp', '.log', '.cache', 'ghost']):
                                 os.remove(os.path.join(root, f))
-                        except: continue 
+                        except Exception: continue 
         logs.append("🧹 Temporary artifacts purged.")
 
 
@@ -479,7 +479,7 @@ def run_file_shredder():
             
             os.remove(path)
             return True
-        except:
+        except Exception:
             return False
 
     # 1. Open Multi-File Picker Immediately

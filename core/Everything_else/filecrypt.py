@@ -3,6 +3,7 @@ import json
 from cryptography.fernet import Fernet
 from base64 import urlsafe_b64encode
 from hashlib import pbkdf2_hmac
+from core.storage import atomic_write_bytes
 
 def derive_key(passphrase, salt, iterations=100_000):
     key = pbkdf2_hmac("sha256", passphrase.encode(), salt, iterations, dklen=32)
@@ -16,8 +17,7 @@ def get_fernet(passphrase, username="default"):
 
     if not os.path.exists(salt_path):
         salt = os.urandom(16)
-        with open(salt_path, "wb") as f:
-            f.write(salt)
+        atomic_write_bytes(salt_path, salt)
     else:
         with open(salt_path, "rb") as f:
             salt = f.read()
@@ -31,8 +31,7 @@ def encrypt_file(file_path, fernet):
     with open(file_path, "rb") as f:
         data = f.read()
     encrypted = fernet.encrypt(data)
-    with open(file_path + ".enc", "wb") as f:
-        f.write(encrypted)
+    atomic_write_bytes(file_path + ".enc", encrypted)
     os.remove(file_path)
 
 def decrypt_file(file_path_enc, fernet):
@@ -45,5 +44,4 @@ def decrypt_file(file_path_enc, fernet):
 
 def encrypt_bytes(data_bytes, out_path, fernet):
     encrypted = fernet.encrypt(data_bytes)
-    with open(out_path, "wb") as f:
-        f.write(encrypted)
+    atomic_write_bytes(out_path, encrypted)

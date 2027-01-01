@@ -27,12 +27,6 @@ except ImportError:
         get_vault_paths, load_key_from_passphrase, create_new_user, user_exists, decrypt_vault
     )
 
-# --- THEME CONFIG ---
-from .style_config import (
-    FONT_FAMILY, T, COLOR_BG, COLOR_FG, COLOR_ACCENT, 
-    STYLE_INPUT, STYLE_BUTTON
-)
-
 class LoginWindow(QWidget):
     def __init__(self, on_login_success):
         super().__init__()

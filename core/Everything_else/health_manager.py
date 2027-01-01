@@ -4,6 +4,7 @@ import os
 import json
 from datetime import datetime, timedelta
 from core.paths import HEALTH_DIR
+from core.storage import save_encrypted
 from Everything_else.health_engine import HealthEngine
 
 def get_health_path(username):
@@ -30,15 +31,14 @@ def load_health_data(username, fernet):
         with open(path, "rb") as f:
             decrypted_data = fernet.decrypt(f.read())
         return json.loads(decrypted_data.decode())
-    except:
+    except Exception as e:
+        print(f"[ERROR] Failed to read health data: {e}")
         return default_data
 
 def save_health_data(username, fernet, data):
     path = get_health_path(username)
-    raw_json = json.dumps(data).encode()
-    encrypted_data = fernet.encrypt(raw_json)
-    with open(path, "wb") as f:
-        f.write(encrypted_data)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    save_encrypted(path, fernet, json.dumps(data).encode())
 
 def calculate_running_total(data):
     """

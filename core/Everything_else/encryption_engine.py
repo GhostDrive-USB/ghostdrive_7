@@ -5,6 +5,7 @@ import uuid
 import hashlib
 from cryptography.fernet import Fernet
 from core.paths import USER_DATA 
+from core.storage import atomic_write_bytes
 
 class GhostEngine:
     def __init__(self, fernet, *args):
@@ -24,14 +25,16 @@ class GhostEngine:
     def encrypt_file(self, source_path):
         if not self.fernet: return None, 0
         with open(source_path, "rb") as f:
-            data = f.read()
+            return self.encrypt_bytes(f.read())
 
+    def encrypt_bytes(self, data):
+        """Stores in-memory data as a ghost file, so plaintext never touches the drive."""
+        if not self.fernet: return None, 0
         token = self.fernet.encrypt(data)
         ghost_id = f"ghost_{uuid.uuid4().hex}.dat"
         ghost_path = os.path.join(self.vault_dir, ghost_id)
 
-        with open(ghost_path, "wb") as f:
-            f.write(token)
+        atomic_write_bytes(ghost_path, token)
 
         return ghost_id, len(data)
 

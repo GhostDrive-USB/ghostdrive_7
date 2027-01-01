@@ -5,6 +5,7 @@ import os
 import time
 from core.ui.style_config import T
 from core.paths import USER_DATA 
+from core.storage import save_encrypted
 
 class ManifestManager:
     def __init__(self, engine, username="default"):
@@ -64,10 +65,7 @@ class ManifestManager:
 
         try:
             json_data = json.dumps(self.data, indent=4).encode()
-            encrypted_token = self.engine.fernet.encrypt(json_data)
-            
-            with open(self.manifest_file, "wb") as f:
-                f.write(encrypted_token)
+            save_encrypted(self.manifest_file, self.engine.fernet, json_data)
         except Exception as e:
             print(f"Manifest Save Exception Encountered: {e}")
 

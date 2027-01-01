@@ -23,6 +23,7 @@ from cryptography.fernet import Fernet
 
 from core.paths import AGENT_CONFIGS_DIR, EVERYTHING_ELSE, HOST_HIDDEN_DIR
 from core.Everything_else.agents.ram_manager import RAMManager
+from core.storage import atomic_write_bytes
 
 USER_HOME = os.path.expanduser("~")
 AGENTS_DIR = os.path.abspath(os.path.join(USER_HOME, ".ghostdrive", "agents"))
@@ -139,8 +140,7 @@ class TelegramQueueDB:
                 fernet = Fernet(key_bytes)
                 encrypted_data = fernet.encrypt(serialized_data)
                 
-                with open(self.enc_path, "wb") as f:
-                    f.write(encrypted_data)
+                atomic_write_bytes(self.enc_path, encrypted_data)
             except Exception as e:
                 logger.error(f"[DB] Failed to encrypt and save state database: {e}")
 

@@ -142,7 +142,7 @@ class WeightChartSection(QFrame):
                 dt_obj = datetime.strptime(date_str, "%Y-%m-%d")
                 proj_w = engine.get_projected_weight(logs, dt_obj)
                 calc_history.append((dt_obj.timestamp(), proj_w))
-            except: 
+            except Exception: 
                 continue
 
         if not calc_history: 
@@ -158,7 +158,7 @@ class WeightChartSection(QFrame):
                 victory_ts = arrival_dt.timestamp()
                 # Append to chart line
                 calc_history.append((victory_ts, goal_w))
-            except: 
+            except Exception: 
                 # Ensure it remains None if parsing fails
                 victory_ts = None
 
