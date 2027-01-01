@@ -737,6 +737,7 @@ class ChatPage(QWidget):
     def _on_generation_error(self, message):
         self._generating = False
         self.append_message("SYSTEM", f"ERROR: {message}")
+        self.status_label.setText("● AI ENGINE ONLINE")
 
     def refresh_model_dropdown(self):
         self.model_selector.blockSignals(True)
@@ -871,13 +872,18 @@ class ChatPage(QWidget):
             self._active_worker.finished.connect(self._finalize_ai_response)
         
         else:
-            model_id = selected_key if selected_key else "jynx_summarizer"
+            model_id = selected_key if selected_key not in (None, "select_model_placeholder", "add_model_action") else "jynx_summarizer"
 
             try:
                 llm_fn, config = load_model_from_config(model_id)
             except ModelNotInstalledError as e:
                 self._show_model_not_installed(e)
                 self.chat_history_data.pop()  # this prompt never got an answer
+                self.status_label.setText("● AI ENGINE ONLINE")
+                return
+            except Exception as e:
+                self._on_generation_error(html.escape(str(e)))
+                self.chat_history_data.pop()
                 self.status_label.setText("● AI ENGINE ONLINE")
                 return
 
@@ -978,7 +984,7 @@ class ChatPage(QWidget):
             self.chat_history_data.append({
                 "role": role_type,
                 "content": final_text,
-                "timestamp": os.time() if hasattr(os, 'time') else __import__('time').time()
+                "timestamp": __import__('time').time()
             })
 
 

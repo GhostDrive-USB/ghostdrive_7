@@ -72,6 +72,10 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
+      - name: Verify llama_cpp macOS dylibs (Intel)
+        run: |
+          python -c "import os, llama_cpp; lib = os.path.join(os.path.dirname(llama_cpp.__file__), 'lib'); dylibs = [f for f in os.listdir(lib) if f.endswith('.dylib')]; print('macOS Intel dylib dir:', lib, sorted(dylibs)); assert any('libllama' in f for f in dylibs), 'libllama dylib missing'"
+
       - name: Build Mac Intel
         env:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -79,11 +83,18 @@ jobs:
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
+      - name: Verify bundled macOS Intel dylibs & signature
+        run: |
+          codesign --verify --deep --strict dist/GhostDrive.app
+          codesign --verify --deep --strict dist/GhostDriveAgents.app
+          ls -la dist/GhostDrive.app/Contents/Frameworks/llama_cpp/lib/*.dylib
+          ls -la dist/GhostDriveAgents.app/Contents/Frameworks/llama_cpp/lib/*.dylib
+
       - name: Compress
         run: |
           cd dist
-          zip -r ../GhostDrive-macOS-Intel.zip GhostDrive.app
-          zip -r ../GhostDriveAgents-macOS-Intel.zip GhostDriveAgents.app
+          zip -ry ../GhostDrive-macOS-Intel.zip GhostDrive.app
+          zip -ry ../GhostDriveAgents-macOS-Intel.zip GhostDriveAgents.app
 
       - uses: actions/upload-artifact@v4
         with:
@@ -115,6 +126,10 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
+      - name: Verify llama_cpp macOS dylibs (Apple Silicon)
+        run: |
+          python -c "import os, llama_cpp; lib = os.path.join(os.path.dirname(llama_cpp.__file__), 'lib'); dylibs = [f for f in os.listdir(lib) if f.endswith('.dylib')]; print('macOS Apple Silicon dylib dir:', lib, sorted(dylibs)); assert any('libllama' in f for f in dylibs), 'libllama dylib missing'; assert any('metal' in f for f in dylibs), 'libggml-metal dylib missing'"
+
       - name: Build Apple Silicon Target
         env:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -122,11 +137,18 @@ jobs:
           pyinstaller --noconfirm --clean GhostDrive.spec
           pyinstaller --noconfirm --clean GhostDriveAgents.spec
 
+      - name: Verify bundled macOS Apple Silicon dylibs & signature
+        run: |
+          codesign --verify --deep --strict dist/GhostDrive.app
+          codesign --verify --deep --strict dist/GhostDriveAgents.app
+          ls -la dist/GhostDrive.app/Contents/Frameworks/llama_cpp/lib/*.dylib
+          ls -la dist/GhostDriveAgents.app/Contents/Frameworks/llama_cpp/lib/*.dylib
+
       - name: Compress
         run: |
           cd dist
-          zip -r ../GhostDrive-macOS-Apple.zip GhostDrive.app
-          zip -r ../GhostDriveAgents-macOS-Apple.zip GhostDriveAgents.app
+          zip -ry ../GhostDrive-macOS-Apple.zip GhostDrive.app
+          zip -ry ../GhostDriveAgents-macOS-Apple.zip GhostDriveAgents.app
 
       - uses: actions/upload-artifact@v4
         with:

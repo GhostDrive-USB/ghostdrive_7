@@ -16,18 +16,30 @@ from core.logging_utils import get_support_message
 logger = logging.getLogger("ghostdrive.model_registry")
 
 # 2. THE DLL SHIELD (Must run BEFORE the llama_cpp import)
-def setup_sovereign_dlls():
-    """Registers native llama_cpp shared library directories across platforms and frozen builds."""
+def _find_llama_lib_dirs():
+    """Returns candidate directories that may contain llama.cpp shared libraries."""
     candidate_dirs = []
 
     if getattr(sys, "frozen", False):
         bundle_dir = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+        exe_dir = os.path.dirname(sys.executable)
         candidate_dirs.extend([
             os.path.join(bundle_dir, "llama_cpp", "lib"),
             os.path.join(bundle_dir, "llama_cpp"),
+            bundle_dir,
         ])
+        if sys.platform == "darwin":
+            # macOS .app layout: Contents/MacOS/<exe>, Contents/Frameworks/llama_cpp/lib
+            contents_dir = os.path.abspath(os.path.join(exe_dir, ".."))
+            candidate_dirs.extend([
+                os.path.join(contents_dir, "Frameworks", "llama_cpp", "lib"),
+                os.path.join(contents_dir, "Frameworks", "llama_cpp"),
+                os.path.join(contents_dir, "Frameworks"),
+                os.path.join(contents_dir, "Resources", "llama_cpp", "lib"),
+            ])
     else:
         candidate_dirs.extend([
+            os.path.join(BASE_PATH, "Mac", "GhostDrive.app", "Contents", "Frameworks", "llama_cpp", "lib"),
             os.path.join(BASE_PATH, "Windows", "_internal", "llama_cpp", "lib"),
             os.path.join(BASE_PATH, "Windows", "_internal", "llama_cpp"),
             os.path.join(BASE_PATH, "_internal", "llama_cpp", "lib"),
@@ -47,18 +59,93 @@ def setup_sovereign_dlls():
     except Exception:
         pass
 
+    return candidate_dirs
+
+
+def _preload_native_dependencies(lib_dir: str) -> None:
+    """Preloads llama.cpp dependency libraries in order on POSIX so @rpath gaps cannot fail dlopen."""
+    if sys.platform == "darwin":
+        ext = ".dylib"
+    elif sys.platform.startswith("linux"):
+        ext = ".so"
+    else:
+        return
+
+    # Order matters: base backends before ggml, ggml before llama.
+    ordered_prefixes = (
+        "libggml-base",
+        "libggml-blas",
+        "libggml-cpu",
+        "libggml-metal",
+        "libggml",
+        "libllama",
+    )
+    try:
+        entries = os.listdir(lib_dir)
+    except OSError:
+        return
+
+    mode = getattr(ctypes, "RTLD_GLOBAL", 0)
+    for prefix in ordered_prefixes:
+        # Prefer unversioned (libfoo.dylib) or major-versioned (libfoo.1.dylib) match.
+        candidates = [
+            f for f in entries
+            if (f == f"{prefix}{ext}" or (f.startswith(f"{prefix}.") and f.endswith(ext)))
+        ]
+        if not candidates:
+            continue
+        exact = f"{prefix}{ext}"
+        target_name = exact if exact in candidates else sorted(candidates)[0]
+        target_path = os.path.join(lib_dir, target_name)
+        try:
+            ctypes.CDLL(target_path, mode=mode)
+            logger.debug("Preloaded native library: %s", target_path)
+        except OSError as err:
+            logger.debug("Could not preload %s: %s", target_path, err)
+
+
+def setup_sovereign_dlls():
+    """Registers native llama_cpp shared library directories across platforms and frozen builds."""
+    candidate_dirs = _find_llama_lib_dirs()
+
     registered = []
+    lib_dir_with_llama = ""
     for path in candidate_dirs:
-        if path and os.path.isdir(path) and path not in registered:
-            registered.append(path)
-            os.environ["PATH"] = path + os.pathsep + os.environ.get("PATH", "")
+        norm = os.path.abspath(path) if path else ""
+        if norm and os.path.isdir(norm) and norm not in registered:
+            registered.append(norm)
+            os.environ["PATH"] = norm + os.pathsep + os.environ.get("PATH", "")
             if sys.platform.startswith("win"):
                 try:
-                    os.add_dll_directory(path)
+                    os.add_dll_directory(norm)
                 except (AttributeError, OSError):
                     pass
+            if not lib_dir_with_llama:
+                try:
+                    if any(
+                        "llama" in f.lower() and f.endswith((".dylib", ".dll", ".so"))
+                        for f in os.listdir(norm)
+                    ):
+                        lib_dir_with_llama = norm
+                except OSError:
+                    pass
 
-    return registered[0] if registered else ""
+    if lib_dir_with_llama:
+        # Ensure llama_cpp resolves from the verified native lib directory even in bundles.
+        os.environ.setdefault("LLAMA_CPP_LIB_PATH", lib_dir_with_llama)
+        if sys.platform == "darwin":
+            dyld_fallback = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+            if lib_dir_with_llama not in dyld_fallback.split(os.pathsep):
+                os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = (
+                    lib_dir_with_llama + (os.pathsep + dyld_fallback if dyld_fallback else "")
+                )
+            _preload_native_dependencies(lib_dir_with_llama)
+
+        logger.info("Registered native llama.cpp library dir: %s", lib_dir_with_llama)
+    else:
+        logger.warning("No native llama.cpp library directory found. Searched: %s", registered)
+
+    return lib_dir_with_llama or (registered[0] if registered else "")
 
 # Execute the shield
 setup_sovereign_dlls()
@@ -69,9 +156,7 @@ try:
     from llama_cpp.llama_chat_format import MoondreamChatHandler
 except Exception as e:
     logger.critical("FATAL ENGINE IMPORT ERROR (llama_cpp): %s", e, exc_info=True)
-    print(get_support_message(f"[FATAL] ENGINE IMPORT ERROR: {e}"))
-    time.sleep(5)
-    sys.exit(1)
+    raise ImportError(get_support_message(f"AI engine (llama_cpp) failed to load: {e}")) from e
 
 
 # --- 1. CORE UTILITIES ---
@@ -216,6 +301,10 @@ def load_model_from_config(model_id):
             config.get("max_tokens", "native"),
         )
         
+        # Guard against unconfigured model_id where config is empty before spawning a C++ load
+        if not model_path or not os.path.isfile(model_path):
+            raise ModelNotInstalledError(model_id, config.get("name", model_id), [config.get("path", "")])
+
         chat_handler = MoondreamChatHandler(clip_model_path=abs_clip_path) if abs_clip_path else None
         raw_ctx = config.get("max_tokens", "native")
         
@@ -294,7 +383,7 @@ def load_model_from_config(model_id):
                 if stream:
                     def vision_stream():
                         for chunk in response:
-                            if 'choices' in chunk and len(chunk)['choices'] > 0:
+                            if 'choices' in chunk and len(chunk['choices']) > 0:
                                 content = chunk['choices'][0].get('delta', {}).get('content', '')
                                 if content: yield content
                     return vision_stream()
@@ -302,7 +391,7 @@ def load_model_from_config(model_id):
 
         # Dedicated Text Flow via Selected Workflow
         formatted_prompt = workflow.format_prompt(prompt)
-        stops = workflow.get_stop_sequences(model_id)
+        stops = kwargs.get("stop") or workflow.get_stop_sequences(model_id)
 
         response = llm(
             prompt=formatted_prompt, 
