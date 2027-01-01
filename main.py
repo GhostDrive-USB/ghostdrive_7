@@ -87,6 +87,12 @@ def launch_main(username, passphrase, fernet):
     main_window.show()
 
 def main():
+    # Headless start-up check used by CI on every packaged build.
+    from core.selftest import self_test_requested, run_self_test
+    wants_self_test, report_path = self_test_requested()
+    if wants_self_test:
+        sys.exit(run_self_test("GhostDrive", report_path))
+
     parser = argparse.ArgumentParser(description="GhostDrive Launcher", add_help=False)
     parser.add_argument("--daemon", "--agent-daemon", action="store_true", help="Launch background AI Agent Daemon")
     parser.add_argument("--config", type=str, help="Path to specific agent JSON configuration file")

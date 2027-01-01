@@ -53,63 +53,33 @@ pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-c
 
 The first login with a new username creates that user's vault.
 
-### Linux binaries
+### Packaged builds
 
-Linux binaries are architecture-specific, and an ARM64 executable cannot run
-natively on x86_64. Run `uname -m`, then download both matching artifacts from
-the same successful **Build GhostDrive & Agents** workflow run:
+Each package is one self-contained `GhostDrive` folder: the app, the agents runtime and the data files they need. Download it from the repo's Releases page, or from a successful **Build GhostDrive** workflow run, and follow the `README.txt` inside.
 
-| `uname -m` | App | Agents runtime |
-|------------|-----|----------------|
-| `x86_64` (including x86_64 Fedora) | `GhostDrive-Linux-x64` | `GhostDriveAgents-Linux-x64` |
-| `aarch64` | `GhostDrive-Linux-ARM64` | `GhostDriveAgents-Linux-ARM64` |
+| Computer | Package |
+|----------|---------|
+| Windows | `GhostDrive-Setup.exe`, or `GhostDrive-Windows-x64.zip` |
+| Mac with Apple Silicon | `GhostDrive-macOS-AppleSilicon.zip` |
+| Mac with Intel | `GhostDrive-macOS-Intel.zip` |
+| Linux, `uname -m` prints `x86_64` (including Fedora) | `GhostDrive-Linux-x64.tar.gz` |
+| Linux, `uname -m` prints `aarch64` | `GhostDrive-Linux-ARM64.tar.gz` |
 
-The artifacts contain only the programs. The app also needs this repo's `core`
-directory, which holds `models.yaml` and other data files, right beside the
-`GhostDrive` directory:
+On Linux, extract the archive on your computer, **not directly on the USB drive**. It contains symbolic links, which FAT32 and exFAT drives can't store. Then copy it with `cp -rL GhostDrive "$DRIVE/"`, which copies the real files instead.
 
-```
-<drive>/
-  GhostDrive/                 from the GhostDrive artifact
-    GhostDrive
-    _internal/
-  core/                       from this repo
-    Everything_else/
-      agents/runtime_l/       contents of the GhostDriveAgents directory
-        GhostDriveAgents
-        _internal/
-```
-
-Extract the `.tar.gz` archives on your computer, **not directly on the USB
-drive**. They contain symbolic links, which FAT32 and exFAT drives can't store.
-`cp -rL` copies the real files instead.
-
-**New install.** From the folder where you extracted both archives, with `DRIVE`
-set to the destination and `REPO` to a checkout of the commit the workflow run
-was built from:
-
-```bash
-cp -rL "$REPO/core" "$DRIVE/"
-cp -rL GhostDrive "$DRIVE/"
-mkdir -p "$DRIVE/core/Everything_else/agents/runtime_l"
-cp -rL GhostDriveAgents/. "$DRIVE/core/Everything_else/agents/runtime_l/"
-```
-
-**Replacing mismatched binaries.** Don't use the commands above on an existing
-drive: copying the repo's `core` would overwrite files such as `models.yaml`.
-Instead:
+**Upgrading.** Don't copy a new package over an existing drive: it would overwrite files such as `models.yaml`. Instead:
 
 1. Back up the drive.
-2. Move the old `GhostDrive` application directory off the drive, then copy in
-   the new one: `cp -rL GhostDrive "$DRIVE/"`. If yours has a different name,
-   keep that name.
-3. Move the old `core/Everything_else/agents/runtime_l` directory off the drive,
-   then run the last two commands above to create the new one.
+2. Replace the folder that holds the executable and its `_internal` directory (`app` in current packages). Both must come from the same build.
+3. Replace `core/Everything_else/agents/runtime_<w|m|l>` with the new package's copy.
 4. Leave everything else in `core` alone. It holds your vault and other data.
-5. Redeploy any agents already deployed from the old runtime.
+5. Redeploy any agents deployed from the old runtime.
 
-Each executable and the `_internal` directory beside it must come from the same
-build.
+To check that a release file was built by this repo's workflow:
+
+```bash
+gh attestation verify GhostDrive-Linux-x64.tar.gz --repo GhostDrive-USB/ghostdrive_7
+```
 
 ### Models
 
@@ -174,10 +144,58 @@ GitHub Actions runs the suite on Linux, macOS and Windows for every pull request
 
 ## Building
 
-`.github/workflows/build.yml` builds standalone apps for Windows, macOS and Linux with PyInstaller (`GhostDrive.spec`, `GhostDriveAgents.spec`) whenever a `v*` tag is pushed, or when the workflow is run manually.
+`.github/workflows/build.yml` runs on pushes to `main`, weekly, on `v*` tags, and on pull requests that change packaging or dependencies. You can also start it by hand from the Actions tab. For each target (Windows x64, macOS Apple Silicon, macOS Intel, Linux x64 and Linux ARM64) it:
+
+1. Installs dependencies and runs the test suite and `main.py --self-test` from source.
+2. Builds both executables with PyInstaller (`GhostDrive.spec`, `GhostDriveAgents.spec`).
+3. Assembles a ready-to-run package with `packaging/package.py`.
+4. Extracts that package into a new folder and runs both executables with `--self-test` in a stripped environment: no Python on `PATH`, no virtualenv, a throwaway home folder. A package that depends on anything outside itself fails here.
+5. On Windows, also builds `GhostDrive-Setup.exe` with Inno Setup, installs it silently, and runs the same test on the installed copy.
+
+Each run's packages are attached to the workflow run as artifacts for 14 days. `requirements-build.txt` pins the llama.cpp and PyInstaller versions.
+
+### Releasing
 
 ```bash
-pip install pyinstaller
+git switch main && git pull
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+Once all five builds pass, the workflow publishes a GitHub release with the packages, `SHA256SUMS.txt`, the exact dependency versions and a signed provenance attestation. It refuses tags that aren't on `main`. A tag with a hyphen, such as `v1.2.0-rc1`, becomes a pre-release.
+
+### Package layout
+
+The frozen app finds its data in the folder above its executable's folder (see `core/paths.py`), so every package has the same layout:
+
+```
+GhostDrive/
+  app/                          GhostDrive executable + _internal/ (GhostDrive.app on macOS)
+  core/Everything_else/
+    models/models.yaml          put .gguf weights here
+    games/, vault/, ...         data folders
+    agents/runtime_<w|m|l>/     GhostDriveAgents runtime
+  README.txt                    install steps for users
+  GhostDrive.bat | GhostDrive.sh + install-linux-deps.sh | Open GhostDrive.command
+```
+
+On Windows the executable must stay next to `_internal/`, which holds `python312.dll`. Running `GhostDrive.exe` from inside the zip, or copying it out of its folder, causes "Failed to load Python DLL". `GhostDrive.bat` and the installer both prevent that.
+
+### Building locally
+
+```bash
+pip install -r requirements-build.txt
 pyinstaller --noconfirm --clean GhostDrive.spec
 pyinstaller --noconfirm --clean GhostDriveAgents.spec
+python packaging/package.py --target local
+python packaging/smoke_test.py --archive release/GhostDrive-local.zip   # .tar.gz on Linux
 ```
+
+Any build, frozen or from source, can check itself with `--self-test`:
+
+```bash
+.venv/bin/python main.py --self-test
+```
+
+### macOS signing
+
+The macOS builds are ad-hoc signed, not notarized, so macOS quarantines them after download. `Open GhostDrive.command` clears the quarantine flag on the package folder. To remove that step, sign with a Developer ID certificate and notarize in CI. That needs an Apple Developer account and its certificate stored as repository secrets.
