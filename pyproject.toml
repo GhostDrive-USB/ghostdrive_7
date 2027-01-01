@@ -1,0 +1,44 @@
+# Tool configuration only. GhostDrive ships as a PyInstaller app, not a Python package;
+# runtime dependencies are in requirements.txt.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+
+[tool.coverage.run]
+source = ["core"]
+branch = true
+
+[tool.coverage.report]
+skip_empty = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+# Rules that catch bugs, not style. Formatting and import sorting are left out on
+# purpose: they would touch nearly every file and conflict with open branches.
+select = [
+    "E9",    # syntax errors
+    "E722",  # bare except
+    "F",     # undefined names, redefinitions
+    "B006",  # mutable default arguments
+    "B023",  # closures over loop variables
+    "S113",  # requests without a timeout
+    "S307",  # eval
+    "S602",  # subprocess with shell=True
+    "S605",  # os.system
+]
+ignore = [
+    "F401",  # unused imports: about 160 existing, clean up file by file
+    "F541",  # f-string without placeholders
+    "F841",  # unused variables
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Existing shell calls that only run fixed command strings. Don't add to this list.
+"core/Everything_else/agents/daemon.py" = ["S605"]
+"core/Everything_else/game_engine.py" = ["S602"]
+"core/Everything_else/jynx_operator_ui.py" = ["S602"]

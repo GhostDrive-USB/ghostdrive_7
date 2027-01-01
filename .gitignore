@@ -4,6 +4,8 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
+.coverage
 
 # Build output
 build/
@@ -16,6 +18,9 @@ core/Everything_else/journal/
 core/Everything_else/projects/
 core/Everything_else/health/
 *.enc
+*.enc.unreadable-*
+.ghost_*.tmp
+*.key
 salt_*.bin
 
 # Model weights

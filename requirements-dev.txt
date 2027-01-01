@@ -1,0 +1,9 @@
+# What the test suite and linters need. Deliberately excludes requirements.txt,
+# which pulls in torch, llama-cpp-python and whisper (several GB).
+cryptography
+psutil
+pytest>=8,<10
+pytest-cov>=5
+PySide6-Essentials
+requests
+ruff==0.17.7
