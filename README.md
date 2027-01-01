@@ -55,18 +55,61 @@ The first login with a new username creates that user's vault.
 
 ### Linux binaries
 
-Linux binaries are architecture-specific. Run `uname -m`: use the
-`GhostDrive-Linux-x64` workflow artifact for `x86_64` (including x86_64
-Fedora), or `GhostDrive-Linux-ARM64` for `aarch64`. An ARM64 executable cannot
-run natively on x86_64. Download the matching artifact from a successful
-**Build GhostDrive & Agents** workflow run and extract its `.tar.gz` archive.
+Linux binaries are architecture-specific, and an ARM64 executable cannot run
+natively on x86_64. Run `uname -m`, then download both matching artifacts from
+the same successful **Build GhostDrive & Agents** workflow run:
 
-To replace a mismatched binary on a USB drive, back up the drive first. Replace
-the entire existing application directory containing the `GhostDrive` executable
-with the extracted `GhostDrive` directory, keeping the same directory name and
-location. Do not replace or delete the drive's separate `core` data directory.
-Keep the old application directory in the backup. The executable and its
-`_internal` libraries must come from the same build.
+| `uname -m` | App | Agents runtime |
+|------------|-----|----------------|
+| `x86_64` (including x86_64 Fedora) | `GhostDrive-Linux-x64` | `GhostDriveAgents-Linux-x64` |
+| `aarch64` | `GhostDrive-Linux-ARM64` | `GhostDriveAgents-Linux-ARM64` |
+
+The artifacts contain only the programs. The app also needs this repo's `core`
+directory, which holds `models.yaml` and other data files, right beside the
+`GhostDrive` directory:
+
+```
+<drive>/
+  GhostDrive/                 from the GhostDrive artifact
+    GhostDrive
+    _internal/
+  core/                       from this repo
+    Everything_else/
+      agents/runtime_l/       contents of the GhostDriveAgents directory
+        GhostDriveAgents
+        _internal/
+```
+
+Extract the `.tar.gz` archives on your computer, **not directly on the USB
+drive**. They contain symbolic links, which FAT32 and exFAT drives can't store.
+`cp -rL` copies the real files instead.
+
+**New install.** From the folder where you extracted both archives, with `DRIVE`
+set to the destination and `REPO` to a checkout of the commit the workflow run
+was built from:
+
+```bash
+cp -rL "$REPO/core" "$DRIVE/"
+cp -rL GhostDrive "$DRIVE/"
+mkdir -p "$DRIVE/core/Everything_else/agents/runtime_l"
+cp -rL GhostDriveAgents/. "$DRIVE/core/Everything_else/agents/runtime_l/"
+```
+
+**Replacing mismatched binaries.** Don't use the commands above on an existing
+drive: copying the repo's `core` would overwrite files such as `models.yaml`.
+Instead:
+
+1. Back up the drive.
+2. Move the old `GhostDrive` application directory off the drive, then copy in
+   the new one: `cp -rL GhostDrive "$DRIVE/"`. If yours has a different name,
+   keep that name.
+3. Move the old `core/Everything_else/agents/runtime_l` directory off the drive,
+   then run the last two commands above to create the new one.
+4. Leave everything else in `core` alone. It holds your vault and other data.
+5. Redeploy any agents already deployed from the old runtime.
+
+Each executable and the `_internal` directory beside it must come from the same
+build.
 
 ### Models
 
