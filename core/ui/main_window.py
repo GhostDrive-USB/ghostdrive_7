@@ -3,6 +3,7 @@
 import os
 import sys
 import shutil
+import logging
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, 
     QPushButton, QStackedWidget, QLabel, QFrame, QApplication,
@@ -12,9 +13,12 @@ from PySide6.QtCore import Qt, QPoint, QTimer, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QLinearGradient
 
 # --- Logic & Path Imports ---
-from core.paths import USER_DATA, BASE_PATH  
+from core.paths import USER_DATA, BASE_PATH
+from core.logging_utils import show_support_dialog
 from core.Everything_else.manifest_manager import ManifestManager
 from core.Everything_else.encryption_engine import GhostEngine
+
+logger = logging.getLogger("ghostdrive.ui.main_window")
 
 # --- Style Imports ---
 from .style_config import T, COLOR_BG, COLOR_ACCENT, COLOR_FG
@@ -192,6 +196,15 @@ class GhostDriveMainWindow(QMainWindow):
         h_lay.addWidget(self.header_title)
         h_lay.addStretch()
 
+        self.logs_btn = QPushButton("LOGS / SUPPORT")
+        self.logs_btn.setObjectName("SupportBtn")
+        self.logs_btn.setCursor(Qt.PointingHandCursor)
+        self.logs_btn.setFixedHeight(28)
+        self.logs_btn.setToolTip("View diagnostic logs folder and support email")
+        self.logs_btn.clicked.connect(lambda: show_support_dialog(self))
+        h_lay.addWidget(self.logs_btn)
+        h_lay.addSpacing(8)
+
         self.min_btn = QPushButton("—")
         self.min_btn.setObjectName("Ctrl")
         self.min_btn.setFixedSize(30, 30)
@@ -258,6 +271,12 @@ class GhostDriveMainWindow(QMainWindow):
             QPushButton#Ctrl:hover {{ color: white; background: #30363d; border-radius: 4px; }}
             QPushButton#CtrlClose:hover {{ color: white; background: #da3633; border-radius: 4px; }}
 
+            QPushButton#SupportBtn {{
+                background: transparent; color: #8b949e; border: 1px solid #30363d;
+                border-radius: 4px; padding: 0 10px; font-size: 10px; font-weight: 700; letter-spacing: 1px;
+            }}
+            QPushButton#SupportBtn:hover {{ color: {ACCENT}; border-color: {ACCENT}; background: rgba(88, 166, 255, 0.08); }}
+
             QProgressBar#StorageBar {{ background-color: #161b22; border: none; border-radius: 1px; }}
             QProgressBar#StorageBar::chunk {{ background-color: {ACCENT}; }}
         """)
@@ -269,7 +288,9 @@ class GhostDriveMainWindow(QMainWindow):
             free_gb = free / (1024**3)
             self.storage_bar.setValue(percent_used)
             self.storage_info.setText(f"CAPACITY: {free_gb:.1f} GB SECURE")
-        except:
+            logger.debug("Storage stats for %s: %d%% used, %.2f GB free", BASE_PATH, percent_used, free_gb)
+        except Exception as err:
+            logger.warning("Failed to read storage stats for %s: %s", BASE_PATH, err)
             self.storage_info.setText("CAPACITY: ERROR")
 
     def handle_nav_click(self):
@@ -280,6 +301,7 @@ class GhostDriveMainWindow(QMainWindow):
         display_text = sender.text().strip()
         logical_key = self.nav_map.get(display_text)
         if logical_key in self.pages:
+            logger.debug("Navigating to page '%s' (%s)", display_text, logical_key)
             self.stack.setCurrentWidget(self.pages[logical_key])
             self.header_title.setText(display_text)
 

@@ -2,6 +2,7 @@
 
 import os
 import sys
+import logging
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QLineEdit, 
@@ -11,6 +12,9 @@ from PySide6.QtCore import Qt, QPropertyAnimation, QPoint, QTimer, QEasingCurve
 from cryptography.fernet import Fernet
 
 from core.identity import get_hardware_locked_identity
+from core.logging_utils import get_support_message, show_support_dialog
+
+logger = logging.getLogger("ghostdrive.ui.login")
 
 from .style_config import (
     FONT_FAMILY, T, COLOR_BG, COLOR_FG, COLOR_ACCENT, 
@@ -88,6 +92,15 @@ class LoginWindow(QWidget):
         self.hint_label.setWordWrap(True)
         self.hint_label.setStyleSheet(f"color: {T['TEXT_DIM']}; font-family: '{FONT_FAMILY}'; font-size: 9px; line-height: 1.2;")
 
+        self.logs_link_btn = QPushButton("Having issues? Logs & Support")
+        self.logs_link_btn.setCursor(Qt.PointingHandCursor)
+        self.logs_link_btn.setFlat(True)
+        self.logs_link_btn.setStyleSheet(
+            f"background: transparent; border: none; color: {COLOR_ACCENT}; "
+            f"font-family: '{FONT_FAMILY}'; font-size: 9px; text-decoration: underline; padding: 2px;"
+        )
+        self.logs_link_btn.clicked.connect(lambda: show_support_dialog(self))
+
         self.layout.addStretch(2) 
         self.layout.addWidget(self.title_label)
         self.layout.addSpacing(25) 
@@ -99,6 +112,7 @@ class LoginWindow(QWidget):
         self.layout.addWidget(self.create_btn)
         self.layout.addSpacing(8)
         self.layout.addWidget(self.hint_label)
+        self.layout.addWidget(self.logs_link_btn)
         self.layout.addStretch(3) 
 
         # 2. THE TRANSITION OVERLAY (The "Void")
@@ -148,6 +162,7 @@ class LoginWindow(QWidget):
 
         if not user_exists(username):
             self.fail_count += 1
+            logger.warning("Login failed: identity '%s' not found (attempt %d)", username, self.fail_count)
             self.status_label.setText("IDENTITY NOT FOUND")
             self.shake_feedback()
             if self.fail_count >= 2: self.run_transition("GET OUT", "#ff0000")
@@ -167,6 +182,8 @@ class LoginWindow(QWidget):
             app.ghost_id = identity_data["identity_pub_hex"]
             app.private_key = identity_data["sync_priv"]
 
+            logger.info("Login succeeded for user '%s' (first_time=%s)", username, self.is_first_time)
+
             # --- CUSTOM SUCCESS ANIMATION FOR NEW VS RETURNING USERS ---
             if self.is_first_time:
                 msg = f"Welcome to GhostDrive, {username}"
@@ -182,8 +199,9 @@ class LoginWindow(QWidget):
                 success_callback=lambda: self.finalize_login(username, passphrase, fernet)
             )
 
-        except Exception:
+        except Exception as err:
             self.fail_count += 1
+            logger.warning("Login failed for user '%s' (attempt %d): %s", username, self.fail_count, err)
             self.status_label.setText("INVALID PASSPHRASE")
             self.shake_feedback()
             if self.fail_count >= 2:
@@ -193,10 +211,12 @@ class LoginWindow(QWidget):
         username = self.username_input.text().strip()
         passphrase = self.passphrase_input.text().strip()
         if not username or not passphrase or user_exists(username):
+            logger.debug("Account creation rejected (empty fields or user exists)")
             self.shake_feedback()
             return
         try:
             create_new_user(username, passphrase)
+            logger.info("Created new user account '%s'", username)
             self.is_first_time = True  # Set flag for new account creation
             self.login_btn.setText("IDENTITY SECURED")
             self.login_btn.setProperty("success", True)
@@ -205,7 +225,8 @@ class LoginWindow(QWidget):
             self.status_label.setText(f"LOGGING {username.upper()} IN...")
             QTimer.singleShot(1000, self.try_login)
         except Exception as e:
-            self.show_tactical_msg("Failed", str(e))
+            logger.error("Failed to create account '%s': %s", username, e, exc_info=True)
+            self.show_tactical_msg("Failed", get_support_message(str(e)))
 
     def finalize_login(self, u, p, f):
         self.on_login_success(u, p, f)

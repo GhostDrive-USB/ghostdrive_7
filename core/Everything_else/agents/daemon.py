@@ -29,6 +29,11 @@ from core.paths import (
     get_agent_runtime_dir
 )
 
+try:
+    from core.logging_utils import SUPPORT_EMAIL
+except Exception:
+    SUPPORT_EMAIL = "info@ghostdriveusb.com"
+
 # Early File Logging Setup
 RUNTIME_DIR_PATH = Path(get_agent_runtime_dir()).resolve()
 RUNTIME_DIR_PATH.mkdir(parents=True, exist_ok=True)
@@ -621,7 +626,9 @@ class MultiAgentDaemonHUD(QWidget):
         alert_text = (
             f"🚨 GhostDrive Agent Alert ({source})\n\n"
             f"{summary}\n\n"
-            f"Crash log saved to:\n{CRASH_LOG_PATH}"
+            f"Crash log saved to:\n{CRASH_LOG_PATH}\n"
+            f"Logs folder:\n{CRASH_LOG_PATH.parent}\n\n"
+            f"Please email the log file(s) to {SUPPORT_EMAIL} if this persists."
         )
 
         # Notify via Telegram if a gateway has an active or fallback chat_id
@@ -637,7 +644,11 @@ class MultiAgentDaemonHUD(QWidget):
         box.setIcon(QMessageBox.Critical)
         box.setWindowTitle("GhostDrive Agent Alert")
         box.setText(f"An agent error occurred in {source}.")
-        box.setInformativeText(f"{summary}\n\nDetails logged to:\n{CRASH_LOG_PATH}")
+        box.setInformativeText(
+            f"{summary}\n\n"
+            f"Details logged to:\n{CRASH_LOG_PATH}\n\n"
+            f"Please send the log file(s) from that folder to {SUPPORT_EMAIL}."
+        )
         box.setStandardButtons(QMessageBox.Ok)
         box.open()  # Non-blocking so background polling isn't frozen
 
@@ -741,7 +752,13 @@ def main():
 
         try:
             app = QApplication.instance() or QApplication(sys.argv)
-            QMessageBox.critical(None, "GhostDrive Multi-Daemon Error", f"Fatal Exception:\n\n{str(e)}\n\nSee log file:\n{crash_log}")
+            QMessageBox.critical(
+                None,
+                "GhostDrive Multi-Daemon Error",
+                f"Fatal Exception:\n\n{str(e)}\n\n"
+                f"See log file:\n{crash_log}\n\n"
+                f"Please send the log file(s) to {SUPPORT_EMAIL}.",
+            )
         except Exception:
             pass
             

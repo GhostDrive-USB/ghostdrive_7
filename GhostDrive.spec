@@ -37,6 +37,7 @@ a = Analysis(
     datas=bundled_datas,
     hiddenimports=[
         'core.identity',
+        'core.logging_utils',
         'core.matchmaker',
         'core.network_manager',
         'core.network_protocols',

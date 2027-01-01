@@ -5,11 +5,15 @@ import gc
 import yaml
 import time
 import base64
+import logging
 import subprocess
 import ctypes
 
 # 1. IMPORT PATHS FIRST
 from core.paths import MODELS_DIR, EVERYTHING_ELSE, BASE_PATH
+from core.logging_utils import get_support_message
+
+logger = logging.getLogger("ghostdrive.model_registry")
 
 # 2. THE DLL SHIELD (Must run BEFORE the llama_cpp import)
 def setup_sovereign_dlls():
@@ -64,7 +68,8 @@ try:
     from llama_cpp import Llama
     from llama_cpp.llama_chat_format import MoondreamChatHandler
 except Exception as e:
-    print(f"[FATAL] ENGINE IMPORT ERROR: {e}")
+    logger.critical("FATAL ENGINE IMPORT ERROR (llama_cpp): %s", e, exc_info=True)
+    print(get_support_message(f"[FATAL] ENGINE IMPORT ERROR: {e}"))
     time.sleep(5)
     sys.exit(1)
 
@@ -191,15 +196,25 @@ def load_model_from_config(model_id):
         required = [config.get("path", "")] + ([clip_path] if clip_path else [])
         missing = [f for f in required if not f or not os.path.isfile(os.path.join(MODELS_DIR, f))]
         if missing:
+            logger.warning("Model '%s' not installed; missing files: %s in %s", model_id, missing, MODELS_DIR)
             raise ModelNotInstalledError(model_id, config.get("name", model_id), missing)
 
     # 1. Check if already loaded
     if ACTIVE_LLM is not None and ACTIVE_MODEL_ID == model_id:
+        logger.debug("Reusing already-loaded model '%s'", model_id)
         llm = ACTIVE_LLM
     else:
         # 2. New Model: Purge and Load
+        load_started = time.monotonic()
         unload_previous_model()
         model_path = os.path.join(MODELS_DIR, config.get("path", ""))
+        logger.info(
+            "Loading model '%s' from %s (n_gpu_layers=%s, max_tokens=%s)",
+            model_id,
+            model_path,
+            config.get("n_gpu_layers", 0),
+            config.get("max_tokens", "native"),
+        )
         
         chat_handler = MoondreamChatHandler(clip_model_path=abs_clip_path) if abs_clip_path else None
         raw_ctx = config.get("max_tokens", "native")
@@ -241,6 +256,13 @@ def load_model_from_config(model_id):
         config["actual_ctx_window"] = llm.n_ctx()
         ACTIVE_LLM = llm
         ACTIVE_MODEL_ID = model_id
+        logger.info(
+            "Loaded model '%s' in %.2fs (arch=%s, n_ctx=%s)",
+            model_id,
+            time.monotonic() - load_started,
+            config.get("arch_type", "unknown"),
+            config["actual_ctx_window"],
+        )
 
     # 3. ROUTER SELECTION
     arch_type = config.get("arch_type", "llama")

@@ -38,6 +38,7 @@ a = Analysis(
     binaries=bundled_binaries,
     datas=bundled_datas,
     hiddenimports=[
+        'core.logging_utils',
         'core.Everything_else.agents.agent_manifest',
         'core.Everything_else.agents.decrypt_agent',
         'core.Everything_else.agents.deploy_agent',

@@ -21,6 +21,9 @@ salt_*.bin
 # Model weights
 *.gguf
 
+# Logs
+*.log
+
 # OS
 .DS_Store
 ._*

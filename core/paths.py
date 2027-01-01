@@ -85,6 +85,7 @@ AGENT_RUNTIME_DIR = get_agent_runtime_dir()
 
 HOST_MODELS_DIR = os.path.join(HOST_HIDDEN_DIR, "models")
 HOST_VAULT_DIR = os.path.join(HOST_HIDDEN_DIR, "vault")
+LOGS_DIR = os.path.join(HOST_HIDDEN_DIR, "logs")
 
 # --- Key Management ---
 MASTER_KEY_PATH = os.path.join(HOST_HIDDEN_DIR, ".master.key")

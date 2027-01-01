@@ -1,16 +1,19 @@
 # [profile_page.py]
 
-import json, os, time
+import json, os, time, logging
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLineEdit, QLabel, QPushButton, 
     QFormLayout, QFrame, QHBoxLayout, QScrollArea, QMessageBox, QGridLayout, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QTimer
+from core.logging_utils import get_support_message
 from .style_config import (
     COLOR_FG, COLOR_ACCENT, STYLE_BUTTON, T, COLOR_TEXT_DIM, STYLE_INPUT,
     STYLE_SECTION_TITLE, STYLE_HUD_VAL, STYLE_HUD_LBL, STYLE_HEURISTIC_INPUT,
     STYLE_CARD_HEURISTIC
 )
+
+logger = logging.getLogger("ghostdrive.ui.profile")
 
 # Logic/Path Imports
 from core.paths import USER_DATA, PROJECTS_DIR, INVENTORY_DIR, CORE_DIR, MODELS_DIR
@@ -343,7 +346,9 @@ class ProfilePage(QWidget):
             self.save_btn.setText("SYNC COMPLETE")
             self.profile_updated.emit()
             QTimer.singleShot(2000, lambda: self.save_btn.setText("INITIALIZE SYSTEM COMMIT"))
-        except Exception as e: QMessageBox.critical(self, "Error", f"Link Failed: {e}")
+        except Exception as e:
+            logger.error("Failed to save profile: %s", e, exc_info=True)
+            QMessageBox.critical(self, "Error", get_support_message(f"Link Failed: {e}"))
 
     def load_profile(self):
         if not os.path.exists(self.profile_path): return
@@ -353,4 +358,5 @@ class ProfilePage(QWidget):
                 data = json.loads(decrypted)
                 heur = data.get("heuristics", {})
                 for k, w in self.h_inputs.items(): w.setText(heur.get(k, ""))
-        except Exception as e: print(f"Load Error: {e}")
+        except Exception as e:
+            logger.error("Failed to load profile: %s", e, exc_info=True)
