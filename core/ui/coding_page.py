@@ -1,9 +1,8 @@
 # [coding_page.py]
 
-import os
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, 
-    QPushButton, QLabel, QFrame, QSplitter
+    QPushButton, QLabel, QFrame, QSplitter, QApplication
 )
 from PySide6.QtCore import Qt, Signal, Slot, QTimer
 from PySide6.QtGui import QFont, QTextCursor
@@ -187,7 +186,7 @@ class CodingPage(QWidget):
     def copy_output(self):
         text = self.code_output.toPlainText()
         if text:
-            os.system(f"echo {text}| clip")
+            QApplication.clipboard().setText(text)
             self.copy_btn.setText("COPIED")
             QTimer.singleShot(2000, lambda: self.copy_btn.setText("COPY"))
 

@@ -300,7 +300,7 @@ Output STRICTLY JSON:
                 continue
             tool_spec = self.registry.tools[tool_name]["spec"]
 
-            def _build_param(hist, _prof, _tools_ctx):
+            def _build_param(hist, _prof, _tools_ctx, tool_name=tool_name, tool_spec=tool_spec):
                 h_str = self._format_user_history(hist)
                 return f"""You are a Tool Parameter Extractor for `{tool_name}`.
 Current Date: {current_time_str}

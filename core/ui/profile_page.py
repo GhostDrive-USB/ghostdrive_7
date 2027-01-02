@@ -14,6 +14,7 @@ from .style_config import (
 
 # Logic/Path Imports
 from core.paths import USER_DATA, PROJECTS_DIR, INVENTORY_DIR, CORE_DIR, MODELS_DIR
+from core.storage import save_encrypted
 from project_manager import list_project_files
 from Everything_else.inventory_manager import list_inventory_sheets
 from core.system_protocols import (
@@ -337,9 +338,7 @@ class ProfilePage(QWidget):
     def save_profile(self):
         data = {"heuristics": {k: w.text() for k, w in self.h_inputs.items()}}
         try:
-            raw_json = json.dumps(data).encode()
-            encrypted = self.fernet.encrypt(raw_json)
-            with open(self.profile_path, "wb") as f: f.write(encrypted)
+            save_encrypted(self.profile_path, self.fernet, json.dumps(data).encode())
             self.save_btn.setText("SYNC COMPLETE")
             self.profile_updated.emit()
             QTimer.singleShot(2000, lambda: self.save_btn.setText("INITIALIZE SYSTEM COMMIT"))

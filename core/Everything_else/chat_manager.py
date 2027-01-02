@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import time
 import uuid
 from datetime import datetime
@@ -27,20 +28,11 @@ class ChatLogManager:
         }
         json_str = json.dumps(chat_data).encode('utf-8')
 
-        # 2. Use a generic temp name
-        temp_path = os.path.join(USER_DATA, "temp_vault_payload.dat")
-        
         try:
-            with open(temp_path, "wb") as f:
-                f.write(json_str)
+            # 2. Encrypt straight from memory
+            actual_ghost_id, size = self.engine.encrypt_bytes(json_str)
 
-            # 3. Encrypt file
-            actual_ghost_id, size = self.engine.encrypt_file(temp_path)
-            
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-
-            # 4. Resolve Name intelligently without overwriting user custom names
+            # 3. Resolve Name intelligently without overwriting user custom names
             manifest_files = self.manifest.get_files()
             existing_entry = next((f for f in manifest_files if f["id"] == log_id), None) if log_id else None
 
@@ -56,7 +48,7 @@ class ChatLogManager:
                 else:
                     name = f"Session {datetime.now().strftime('%m-%d %H:%M')}"
 
-            # 5. Manifest Sync
+            # 4. Manifest Sync
             if log_id:
                 self.manifest.remove_entry(log_id)
             

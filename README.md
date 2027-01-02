@@ -145,7 +145,7 @@ main.py                    Entry point: sets import paths, then shows the login 
 core/
   paths.py                 Every filesystem location (portable and host)
   identity.py              Passphrase + salt → Ed25519/X25519 identity
-  network_manager.py       P2P discovery and sync (UDP)
+  storage.py               Crash-safe, encrypted writes for user data
   platform_utils.py        OS and GPU detection
   ui/                      One module per page, plus login, main window and style_config
   Everything_else/
@@ -164,13 +164,13 @@ GhostDrive*.spec           PyInstaller build specs
 ## Tests
 
 ```bash
-uv pip install --python .venv/bin/python pytest   # or: pip install pytest
+uv pip install --python .venv/bin/python -r requirements-dev.txt   # or: pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
 
 The suite covers the parts that don't need a GUI or models: key derivation, the vault, file encryption, identities and shared secrets, the inventory and manifest stores, paths, and chat-protocol parsing. Every test runs in a temporary directory, never touches real vault data, and stubs out the real system commands.
 
-GitHub Actions runs the suite on Linux, macOS and Windows for every pull request and every push to `main` (`.github/workflows/tests.yml`). CI installs only what the tests import, not the full `requirements.txt`.
+GitHub Actions runs the suite on Linux, macOS and Windows for every pull request and every push to `main` (`.github/workflows/tests.yml`). CI installs `requirements-dev.txt`, not the full `requirements.txt`, and also runs `ruff check`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Building
 

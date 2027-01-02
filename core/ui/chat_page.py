@@ -1330,8 +1330,8 @@ class ChatPage(QWidget):
             d3 = ProtocolDialog(self, title="SOUL VENT // KEY SIGNATURE", label="AES KEY:", is_password=True)
             if d3.exec() != QDialog.Accepted: return
             try:
-                soul_vent(fname, d2.get_value(), d3.get_value(), chosen_prompt=pmp)
-                self.append_message("Soul Vent", "DATA ENCRYPTED AND STORED.")
+                result = soul_vent(fname, d2.get_value(), d3.get_value(), chosen_prompt=pmp)
+                self.append_message("Soul Vent", result)
             except Exception as e: self.append_message("Error", str(e))
 
         elif protocol == "soul_vent_summon":

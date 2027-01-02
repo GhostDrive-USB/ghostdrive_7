@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from cryptography.fernet import Fernet
 
@@ -77,3 +79,33 @@ def test_vault_file_is_not_plaintext():
 
 def test_decrypt_missing_vault_returns_empty(fernet, tmp_path):
     assert ghostvault.decrypt_vault(fernet, str(tmp_path / "nope.enc")) == {}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda: ghostvault.add_secret("alice", "wrong", "new", "u", "p"),
+        lambda: ghostvault.delete_secret("alice", "wrong", "email"),
+    ],
+)
+def test_wrong_passphrase_never_modifies_the_vault(change):
+    ghostvault.create_new_user("alice", "pw")
+    ghostvault.add_secret("alice", "pw", "email", "alice", "s3cret")
+    with pytest.raises(ghostvault.VaultDecryptionError):
+        change()
+    assert set(ghostvault.get_secrets("alice", "pw")) == {"email"}
+
+
+@pytest.mark.parametrize("remaining", [0, 1])
+def test_create_user_never_replaces_leftover_files(remaining):
+    """A lost vault file must not cost the user the salt their other data needs."""
+    ghostvault.create_new_user("alice", "pw")
+    paths = ghostvault.get_vault_paths("alice")
+    os.remove(paths[1 - remaining])
+    with open(paths[remaining], "rb") as f:
+        before = f.read()
+
+    with pytest.raises(FileExistsError):
+        ghostvault.create_new_user("alice", "pw")
+    with open(paths[remaining], "rb") as f:
+        assert f.read() == before

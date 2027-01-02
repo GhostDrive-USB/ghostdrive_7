@@ -711,26 +711,6 @@ class ProjectsPage(QWidget):
         # 3. Centralized Refresh (this handles visibility/clearing for us)
         self.refresh_ui()
 
-    def create_new_mission_dialog(self):
-        # Pass 'self' as the first argument to these calls
-        title, ok = ghost_prompt(self, "NEW PROJECT", "Enter Project Title:")
-        if not ok or not title: return
-        
-        desc, ok = ghost_prompt(self, "PROJECT BRIEF", "Enter Short Description:")
-        if not ok: return
-        
-        deadline, ok = ghost_prompt(self, "DEADLINE", "Enter Target Date (YYYY-MM-DD):")
-        if not ok: return
-
-        if self.proj_engine.create_project(title, desc, deadline):
-            self.refresh_project_list()
-            # Select by the encrypted filename stored in data
-            internal_id = self.proj_engine.active_project['internal_id']
-            idx = self.project_dropdown.findData(internal_id)
-            if idx != -1:
-                self.project_dropdown.setCurrentIndex(idx)
-
-
     def setup_scrum_board(self):
         """Creates the horizontal 3-column layout with a task entry area at the top."""
         self.board_container = QWidget()
@@ -1104,12 +1084,7 @@ class ProjectsPage(QWidget):
         return card
 
     def open_project_asset(self, file_info):
-        import os
-        import tempfile
-        import platform
-        import subprocess
         # Import USER_DATA here if not imported at the top
-        from core.paths import USER_DATA 
 
         try:
             file_id = file_info.get('id')
@@ -1217,29 +1192,6 @@ class ProjectsPage(QWidget):
         if ok and goal_title:
             if self.proj_engine.add_goal(goal_title):
                 self.refresh_ui()
-
-    def edit_mission_dialog(self):
-        """Opens prompts to edit the current mission's title, description, and deadline."""
-        proj = self.proj_engine.active_project
-        if not proj: return
-
-        # Get Title
-        new_title, ok = ghost_prompt(self, "EDIT TITLE", "Update PROJECT Title:", initial_text=proj.get('title'))
-        if not ok: return
-        
-        # Get Description
-        new_desc, ok = ghost_prompt(self, "EDIT BRIEF", "Update Short Description:", initial_text=proj.get('description'))
-        if not ok: return
-        
-        # Get Deadline
-        new_date, ok = ghost_prompt(self, "EDIT DEADLINE", "Update Target Date (YYYY-MM-DD):", initial_text=proj.get('deadline'))
-        if not ok: return
-
-        # Save and Refresh
-        if self.proj_engine.update_project_details(new_title, new_desc, new_date):
-            self.refresh_ui()
-            self.refresh_project_list()
-
 
     def show_mission_config_dialog(self, is_new=False):
         from PySide6.QtWidgets import QGraphicsDropShadowEffect

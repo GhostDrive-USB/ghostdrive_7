@@ -7,7 +7,7 @@
 
 ## Testing
 <!-- How did you check this works? Include commands and results. -->
-- [ ] `python -m pytest` passes locally
+- [ ] `python -m pytest` and `ruff check .` pass locally
 - [ ] Ran the app (`python main.py`) and exercised the changed feature
 - [ ] Tested on: <!-- macOS / Windows / Linux -->
 

@@ -262,7 +262,7 @@ class GameEngine(QMainWindow):
 
         try:
             amt = int(self.amount_input.text().replace(',', '').replace('$', ''))
-        except: amt = 0
+        except Exception: amt = 0
 
         if amt <= 0 or amt > self.balance:
             style.ghost_alert(self, "FUNDS ERROR", "Insufficient liquidity.")

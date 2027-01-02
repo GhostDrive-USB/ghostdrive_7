@@ -103,7 +103,7 @@ def has_nvidia_gpu() -> bool:
         try:
             import os
             return os.path.exists("/dev/nvidia0")
-        except:
+        except Exception:
             return False
     
     return False

@@ -2,6 +2,8 @@ import os
 import sys
 from cryptography.fernet import Fernet
 
+from core.storage import atomic_write_bytes
+
 def get_base_path():
     """Finds the GHOSTDRIVE root folder regardless of OS or packaging."""
     if getattr(sys, 'frozen', False):
@@ -106,6 +108,5 @@ def get_or_create_master_key() -> bytes:
 
     os.makedirs(HOST_HIDDEN_DIR, exist_ok=True)
     key = Fernet.generate_key()
-    with open(MASTER_KEY_PATH, "wb") as f:
-        f.write(key)
+    atomic_write_bytes(MASTER_KEY_PATH, key)
     return key

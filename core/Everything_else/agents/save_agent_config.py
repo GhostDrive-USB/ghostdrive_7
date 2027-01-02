@@ -11,6 +11,7 @@ from cryptography.fernet import Fernet
 
 # Resolve paths dynamically from paths.py
 from paths import USB_FLEET_DIR, USER_DATA
+from core.storage import atomic_write_bytes
 
 DEFAULT_USB_FLEET_DIR = Path(USB_FLEET_DIR)
 
@@ -66,17 +67,13 @@ def save_agent_config(
         enc_file_path = target_path / f"{base_filename}.enc"
         key_file_path = target_path / f"{base_filename}.key"
 
-        with open(enc_file_path, "wb") as f:
-            f.write(encrypted_data)
-
-        with open(key_file_path, "wb") as f:
-            f.write(key)
+        atomic_write_bytes(enc_file_path, encrypted_data)
+        atomic_write_bytes(key_file_path, key)
 
         return enc_file_path, key_file_path
     else:
         else_file_path = target_path / f"{base_filename}.json"
-        with open(else_file_path, "wb") as f:
-            f.write(raw_bytes)
+        atomic_write_bytes(else_file_path, raw_bytes)
 
         return else_file_path, None
 

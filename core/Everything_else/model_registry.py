@@ -115,7 +115,7 @@ def unload_previous_model():
     if ACTIVE_LLM is not None:
         try:
             ACTIVE_LLM.close()
-        except: pass
+        except Exception: pass
         ACTIVE_LLM = None
         ACTIVE_MODEL_ID = None
     gc.collect()

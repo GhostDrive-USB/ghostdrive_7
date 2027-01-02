@@ -1,0 +1,15 @@
+# Optional local checks: `pip install pre-commit && pre-commit install`
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff
+        entry: ruff check --force-exclude
+        language: python
+        additional_dependencies: ["ruff==0.17.7"]   # keep in step with requirements-dev.txt
+        types_or: [python, pyi]
+      - id: no-user-data
+        name: block vaults, keys and model files
+        entry: These files hold user data, keys or model weights and must not be committed
+        language: fail
+        files: '(^core/Everything_else/(vault|inventory|journal|projects|health)/|\.enc(\.unreadable-.*)?$|\.key$|(^|/)salt_[^/]*\.bin$|\.gguf$)'
