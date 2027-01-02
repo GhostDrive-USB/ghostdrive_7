@@ -2,8 +2,8 @@
 # which pulls in torch, llama-cpp-python and whisper (several GB).
 cryptography
 psutil
-pytest>=8,<10
-pytest-cov>=5
+pytest>=9.2.0,<10
+pytest-cov>=7.1.0
 PySide6-Essentials
 requests
-ruff==0.17.7
+ruff==0.17.8
