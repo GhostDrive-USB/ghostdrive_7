@@ -29,3 +29,6 @@ salt_*.bin
 # OS
 .DS_Store
 ._*
+
+# Packaged builds
+release/

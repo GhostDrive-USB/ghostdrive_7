@@ -1,0 +1,4 @@
+# Exact versions for release builds, so rebuilding a tag uses the same toolchain.
+# Dependabot proposes updates; the Build workflow tests them on every platform.
+llama-cpp-python==0.3.38
+pyinstaller==6.22.3

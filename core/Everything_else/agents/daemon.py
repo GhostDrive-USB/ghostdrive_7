@@ -718,6 +718,12 @@ def enforce_host_execution():
 
 
 def main():
+    # Headless start-up check used by CI; must run before the host hand-off below.
+    from core.selftest import self_test_requested, run_self_test
+    wants_self_test, report_path = self_test_requested()
+    if wants_self_test:
+        sys.exit(run_self_test("GhostDriveAgents", report_path))
+
     try:
         logging.info("Starting Multi-Agent Daemon execution loop...")
         
